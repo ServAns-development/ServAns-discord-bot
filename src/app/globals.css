@@ -1,0 +1,190 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  background-color: #000000;
+  color: #ededed;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+::selection {
+  background: rgba(50, 145, 255, 0.35);
+  color: #ffffff;
+}
+
+* {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+a {
+  text-underline-offset: 4px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #000;
+}
+::-webkit-scrollbar-thumb {
+  background: #27272e;
+  border-radius: 999px;
+  border: 2px solid #000;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-6xl px-5 sm:px-8;
+  }
+
+  .btn {
+    @apply inline-flex h-10 select-none items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn bg-white text-black hover:bg-ink-200;
+  }
+
+  .btn-secondary {
+    @apply btn border border-white/10 bg-ink-850 text-ink-100 hover:border-white/20 hover:bg-ink-800;
+  }
+
+  .btn-ghost {
+    @apply btn text-ink-300 hover:bg-white/5 hover:text-white;
+  }
+
+  .btn-danger {
+    @apply btn border border-red-500/20 bg-red-500/10 text-red-300 hover:border-red-500/40 hover:bg-red-500/15;
+  }
+
+  .input {
+    @apply h-10 w-full rounded-md border border-white/10 bg-ink-900 px-3 text-sm text-white placeholder:text-ink-500 transition-colors focus:border-white/30 focus:outline-none focus:ring-1 focus:ring-white/20;
+  }
+
+  .textarea {
+    @apply w-full resize-y rounded-md border border-white/10 bg-ink-900 px-3 py-2 text-sm leading-6 text-white placeholder:text-ink-500 transition-colors focus:border-white/30 focus:outline-none focus:ring-1 focus:ring-white/20;
+  }
+
+  .select {
+    @apply h-10 w-full appearance-none rounded-md border border-white/10 bg-ink-900 px-3 text-sm text-white transition-colors focus:border-white/30 focus:outline-none focus:ring-1 focus:ring-white/20;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-medium uppercase tracking-wider text-ink-400;
+  }
+
+  .hint {
+    @apply mt-1.5 text-[11px] leading-5 text-ink-500;
+  }
+
+  .card {
+    @apply rounded-xl border border-white/[0.08] bg-ink-900/80;
+  }
+
+  .card-hover {
+    @apply transition-colors hover:border-white/20 hover:bg-ink-850;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-ink-300;
+  }
+
+  .kbd {
+    @apply rounded border border-white/10 bg-ink-800 px-1.5 py-0.5 font-mono text-[11px] text-ink-300;
+  }
+
+  .code-block {
+    @apply overflow-x-auto rounded-lg border border-white/10 bg-[#050506] p-4 font-mono text-[12.5px] leading-6 text-ink-200;
+  }
+
+  .metric-value {
+    @apply font-mono text-2xl font-medium tracking-tight text-white;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .segmented {
+    @apply inline-flex rounded-md border border-white/10 bg-ink-900 p-0.5;
+  }
+
+  .segmented-item {
+    @apply inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-[11px] font-medium text-ink-400 transition-colors hover:text-white;
+  }
+
+  .segmented-item-active {
+    @apply bg-white/10 text-white;
+  }
+
+  .switch {
+    @apply relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-white/10 bg-ink-700 transition-colors;
+  }
+
+  .switch-on {
+    @apply border-accent/40 bg-accent/80;
+  }
+
+  .switch-knob {
+    @apply pointer-events-none block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform;
+  }
+}
+
+.grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 55%, transparent 100%);
+}
+
+.hero-glow {
+  background:
+    radial-gradient(ellipse 60% 45% at 50% -5%, rgba(50, 145, 255, 0.16), transparent 70%),
+    radial-gradient(ellipse 40% 30% at 80% 10%, rgba(255, 255, 255, 0.05), transparent 70%);
+}
+
+/* Discord-flavoured markdown previews in the container editor. */
+.discord-md h1,
+.discord-md h2,
+.discord-md h3 {
+  margin: 0 0 6px;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.discord-md h2 {
+  font-size: 17px;
+}
+.discord-md h3 {
+  font-size: 14px;
+}
+.discord-md p {
+  margin: 0;
+}
+.discord-md code {
+  background: #1c1c21;
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 12px;
+}
+.discord-md strong {
+  color: #fff;
+  font-weight: 600;
+}

@@ -1,0 +1,82 @@
+import Link from "next/link";
+import { BarChart3, Clock, LayoutTemplate, LifeBuoy, Ticket, UserCheck } from "lucide-react";
+import { readConfig } from "@shared/config";
+import { getStore } from "@shared/store";
+import { computeStats, formatDuration } from "@shared/stats";
+import { AppShell } from "@/components/app-shell";
+import { PageHeader, StatCard } from "@/components/ui";
+import { TicketsBrowser } from "@/components/tickets-browser";
+import { requireTickets } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Tickets" };
+
+export default async function TicketsPage() {
+  const user = await requireTickets();
+  const config = await readConfig();
+  const store = getStore();
+  await store.init();
+  const tickets = await store.listTickets();
+  const stats = computeStats(config, tickets);
+
+  return (
+    <AppShell user={user}>
+      <div className="space-y-6">
+        <PageHeader
+          eyebrow={config.appName}
+          title="Tickets"
+          description="Every support ticket opened through the Discord panel. Claim a ticket to let the team know you are on it."
+          actions={
+            <>
+              {user.access.canViewStats && (
+                <Link href="/tickets/stats" className="btn-secondary">
+                  <BarChart3 className="h-4 w-4" /> Statistics
+                </Link>
+              )}
+              {user.access.canEdit && (
+                <Link href="/editor" className="btn-primary">
+                  <LayoutTemplate className="h-4 w-4" /> Container editor
+                </Link>
+              )}
+            </>
+          }
+        />
+
+        {user.access.canViewStats && (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              icon={LifeBuoy}
+              label="Open tickets"
+              value={String(stats.open)}
+              hint={`${stats.unclaimed} unclaimed`}
+            />
+            <StatCard
+              icon={Clock}
+              label="Avg first response"
+              value={formatDuration(stats.avgFirstResponseMs)}
+              hint="Time to claim"
+            />
+            <StatCard
+              icon={UserCheck}
+              label="Claimed all time"
+              value={String(stats.claimed)}
+              hint={`${stats.total} tickets in total`}
+            />
+            <StatCard
+              icon={Ticket}
+              label="Opened this week"
+              value={String(stats.createdLast7)}
+              hint={`${stats.createdLast30} in the last 30 days`}
+            />
+          </div>
+        )}
+
+        <TicketsBrowser
+          tickets={tickets}
+          categories={config.tickets.categories}
+          currentUserId={user.id}
+        />
+      </div>
+    </AppShell>
+  );
+}

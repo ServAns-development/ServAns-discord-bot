@@ -1,0 +1,538 @@
+"use client";
+
+import {
+  ArrowDown,
+  ArrowUp,
+  Image as ImageIcon,
+  Minus,
+  MousePointerClick,
+  Plus,
+  Rows3,
+  Trash2,
+  Type,
+} from "lucide-react";
+import type { BotConfig, ButtonStyle, PanelBlock } from "@shared/types";
+import { Field } from "./fields";
+
+const STYLES: { value: ButtonStyle; label: string; className: string }[] = [
+  { value: "primary", label: "Blurple", className: "bg-[#5865f2] text-white" },
+  { value: "secondary", label: "Grey", className: "bg-[#4e5058] text-white" },
+  { value: "success", label: "Green", className: "bg-[#248046] text-white" },
+  { value: "danger", label: "Red", className: "bg-[#da373c] text-white" },
+];
+
+const BUTTON_CLASS: Record<ButtonStyle, string> = {
+  primary: "bg-[#5865f2] text-white",
+  secondary: "bg-[#4e5058] text-white",
+  success: "bg-[#248046] text-white",
+  danger: "bg-[#da373c] text-white",
+};
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function inline(value: string): string {
+  return escapeHtml(value)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*(.+?)\*/g, "<em>$1</em>")
+    .replace(/`(.+?)`/g, "<code>$1</code>")
+    .replace(/\n/g, "<br>");
+}
+
+function markdown(value: string): string {
+  return value
+    .split("\n")
+    .map((line) => {
+      if (line.startsWith("### ")) return `<h3>${inline(line.slice(4))}</h3>`;
+      if (line.startsWith("## ")) return `<h2>${inline(line.slice(3))}</h2>`;
+      if (line.startsWith("# ")) return `<h2>${inline(line.slice(2))}</h2>`;
+      if (line.startsWith("> ")) return `<blockquote>${inline(line.slice(2))}</blockquote>`;
+      return `<p>${inline(line) || "<br>"}</p>`;
+    })
+    .join("");
+}
+
+function blockLabel(block: PanelBlock): string {
+  switch (block.type) {
+    case "text":
+      return "Text display";
+    case "section":
+      return "Section";
+    case "separator":
+      return "Separator";
+    case "gallery":
+      return "Media gallery";
+    case "buttons":
+      return "Ticket buttons";
+  }
+}
+
+function BlockIcon({ block }: { block: PanelBlock }) {
+  const className = "h-3.5 w-3.5";
+  switch (block.type) {
+    case "text":
+      return <Type className={className} />;
+    case "section":
+      return <Rows3 className={className} />;
+    case "separator":
+      return <Minus className={className} />;
+    case "gallery":
+      return <ImageIcon className={className} />;
+    case "buttons":
+      return <MousePointerClick className={className} />;
+  }
+}
+
+function PanelPreview({ config }: { config: BotConfig }) {
+  return (
+    <div className="overflow-hidden rounded-lg bg-[#313338] p-3">
+      <div className="mb-2 flex items-center gap-2 px-1">
+        <span className="h-2 w-2 rounded-full bg-[#ed4245]" />
+        <span className="h-2 w-2 rounded-full bg-[#f0b232]" />
+        <span className="h-2 w-2 rounded-full bg-[#23a55a]" />
+        <span className="ml-2 text-[10px] text-[#949ba4]"># support · Discord preview</span>
+      </div>
+      <div className="rounded-md border-l-[3px] bg-[#2b2d31] p-4" style={{ borderLeftColor: config.panel.accentColor }}>
+        <div className="space-y-2.5">
+          {config.panel.blocks.map((block, index) => {
+            if (block.type === "text") {
+              return (
+                <div
+                  key={index}
+                  className="discord-md text-[13px] leading-6 text-[#dbdee1]"
+                  dangerouslySetInnerHTML={{ __html: markdown(block.content) }}
+                />
+              );
+            }
+            if (block.type === "separator") {
+              return (
+                <hr
+                  key={index}
+                  className={`border-[#3f4147] ${block.spacing === "large" ? "my-4" : "my-2"}`}
+                />
+              );
+            }
+            if (block.type === "section") {
+              return (
+                <div key={index} className="flex items-start gap-3">
+                  <div
+                    className="discord-md min-w-0 flex-1 text-[13px] leading-6 text-[#dbdee1]"
+                    dangerouslySetInnerHTML={{ __html: markdown(block.content) }}
+                  />
+                  {block.thumbnail && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={block.thumbnail}
+                      alt=""
+                      className="h-16 w-16 shrink-0 rounded-md bg-[#1e1f22] object-cover"
+                    />
+                  )}
+                </div>
+              );
+            }
+            if (block.type === "gallery") {
+              return (
+                <div key={index} className="grid grid-cols-2 gap-2">
+                  {block.items.map((item, itemIndex) => (
+                    <div key={itemIndex} className="overflow-hidden rounded-md bg-[#1e1f22]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={item.url} alt={item.description} className="h-24 w-full object-cover" />
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+            const wanted = new Set(block.categories);
+            const categories =
+              block.categories.length === 0
+                ? config.tickets.categories
+                : config.tickets.categories.filter((category) => wanted.has(category.id));
+            return (
+              <div key={index} className="flex flex-wrap gap-2 pt-1">
+                {categories.length === 0 ? (
+                  <span className="rounded bg-[#4e5058] px-3 py-1.5 text-xs text-white opacity-50">
+                    No ticket categories configured
+                  </span>
+                ) : (
+                  categories.map((category) => (
+                    <span
+                      key={category.id}
+                      className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium ${BUTTON_CLASS[category.buttonStyle]}`}
+                    >
+                      {category.emoji && <span>{category.emoji}</span>}
+                      {category.label}
+                    </span>
+                  ))
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <p className="mt-2 px-1 text-[10px] text-[#949ba4]">
+        Buttons open a private ticket. This is how Components V2 will render in Discord.
+      </p>
+    </div>
+  );
+}
+
+export function PanelEditor({
+  config,
+  onChange,
+}: {
+  config: BotConfig;
+  onChange: (config: BotConfig) => void;
+}) {
+  function setBlocks(blocks: PanelBlock[]) {
+    onChange({ ...config, panel: { ...config.panel, blocks } });
+  }
+
+  function updateBlock(index: number, block: PanelBlock) {
+    setBlocks(config.panel.blocks.map((entry, entryIndex) => (entryIndex === index ? block : entry)));
+  }
+
+  function move(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= config.panel.blocks.length) return;
+    const blocks = config.panel.blocks.slice();
+    const [block] = blocks.splice(index, 1);
+    blocks.splice(target, 0, block);
+    setBlocks(blocks);
+  }
+
+  function add(block: PanelBlock) {
+    setBlocks([...config.panel.blocks, block]);
+  }
+
+  const addButtons = [
+    { label: "Text", icon: Type, block: { type: "text", content: "New text block" } as PanelBlock },
+    {
+      label: "Section",
+      icon: Rows3,
+      block: { type: "section", content: "Section text", thumbnail: "" } as PanelBlock,
+    },
+    {
+      label: "Separator",
+      icon: Minus,
+      block: { type: "separator", spacing: "small", divider: true } as PanelBlock,
+    },
+    {
+      label: "Gallery",
+      icon: ImageIcon,
+      block: { type: "gallery", items: [{ url: "", description: "" }] } as PanelBlock,
+    },
+    {
+      label: "Buttons",
+      icon: MousePointerClick,
+      block: { type: "buttons", categories: [] } as PanelBlock,
+    },
+  ];
+
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="space-y-3">
+        <div className="card p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <Field label="Container accent" hint="The colour bar on the left of the panel." className="flex-1">
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={config.panel.accentColor}
+                  onChange={(event) =>
+                    onChange({
+                      ...config,
+                      panel: { ...config.panel, accentColor: event.target.value },
+                    })
+                  }
+                  className="h-10 w-12 cursor-pointer rounded border border-white/10 bg-ink-900 p-1"
+                />
+                <input
+                  className="input font-mono uppercase"
+                  value={config.panel.accentColor}
+                  onChange={(event) =>
+                    onChange({
+                      ...config,
+                      panel: { ...config.panel, accentColor: event.target.value },
+                    })
+                  }
+                  maxLength={7}
+                />
+              </div>
+            </Field>
+            <div className="rounded-md border border-white/10 bg-ink-900 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wider text-ink-500">Blocks</p>
+              <p className="font-mono text-sm text-white">{config.panel.blocks.length}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          {config.panel.blocks.map((block, index) => (
+            <div key={index} className="card p-3">
+              <div className="flex items-center gap-2">
+                <GripHandle>
+                  <BlockIcon block={block} />
+                </GripHandle>
+                <span className="text-xs font-medium text-white">{blockLabel(block)}</span>
+                <span className="font-mono text-[10px] text-ink-600">#{index + 1}</span>
+                <div className="ml-auto flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => move(index, -1)}
+                    disabled={index === 0}
+                    className="grid h-7 w-7 place-items-center rounded text-ink-500 hover:bg-white/5 hover:text-white disabled:opacity-30"
+                    aria-label="Move up"
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => move(index, 1)}
+                    disabled={index === config.panel.blocks.length - 1}
+                    className="grid h-7 w-7 place-items-center rounded text-ink-500 hover:bg-white/5 hover:text-white disabled:opacity-30"
+                    aria-label="Move down"
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBlocks(config.panel.blocks.filter((_, entryIndex) => entryIndex !== index))}
+                    className="grid h-7 w-7 place-items-center rounded text-ink-500 hover:bg-red-500/10 hover:text-red-300"
+                    aria-label="Delete block"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-3">
+                {block.type === "text" && (
+                  <>
+                    <textarea
+                      className="textarea font-mono text-[12.5px]"
+                      rows={4}
+                      value={block.content}
+                      onChange={(event) => updateBlock(index, { ...block, content: event.target.value })}
+                      placeholder="## Support&#10;How can we help?"
+                      maxLength={4000}
+                    />
+                    <div className="mt-1 flex items-center justify-between">
+                      <p className="text-[10px] text-ink-600">
+                        Markdown works: ## heading, **bold**, *italic*, `code`.
+                      </p>
+                      <span className="font-mono text-[10px] text-ink-600">
+                        {block.content.length}/4000
+                      </span>
+                    </div>
+                  </>
+                )}
+
+                {block.type === "section" && (
+                  <div className="space-y-2">
+                    <textarea
+                      className="textarea"
+                      rows={3}
+                      value={block.content}
+                      onChange={(event) => updateBlock(index, { ...block, content: event.target.value })}
+                      placeholder="Section text"
+                      maxLength={4000}
+                    />
+                    <Field label="Thumbnail URL" hint="Optional. Must be an https image URL.">
+                      <input
+                        className="input"
+                        value={block.thumbnail}
+                        onChange={(event) => updateBlock(index, { ...block, thumbnail: event.target.value })}
+                        placeholder="https://…/image.png"
+                      />
+                    </Field>
+                  </div>
+                )}
+
+                {block.type === "separator" && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="Spacing">
+                      <select
+                        className="select"
+                        value={block.spacing}
+                        onChange={(event) =>
+                          updateBlock(index, {
+                            ...block,
+                            spacing: event.target.value === "large" ? "large" : "small",
+                          })
+                        }
+                      >
+                        <option value="small">Small</option>
+                        <option value="large">Large</option>
+                      </select>
+                    </Field>
+                    <Field label="Divider">
+                      <select
+                        className="select"
+                        value={block.divider ? "yes" : "no"}
+                        onChange={(event) =>
+                          updateBlock(index, { ...block, divider: event.target.value === "yes" })
+                        }
+                      >
+                        <option value="yes">Visible line</option>
+                        <option value="no">Space only</option>
+                      </select>
+                    </Field>
+                  </div>
+                )}
+
+                {block.type === "gallery" && (
+                  <div className="space-y-2">
+                    {block.items.map((item, itemIndex) => (
+                      <div key={itemIndex} className="flex items-start gap-2">
+                        <div className="grid min-w-0 flex-1 gap-1.5">
+                          <input
+                            className="input h-9"
+                            value={item.url}
+                            placeholder="https://…/image.png"
+                            onChange={(event) =>
+                              updateBlock(index, {
+                                ...block,
+                                items: block.items.map((entry, entryIndex) =>
+                                  entryIndex === itemIndex ? { ...entry, url: event.target.value } : entry,
+                                ),
+                              })
+                            }
+                          />
+                          <input
+                            className="input h-8 text-xs"
+                            value={item.description}
+                            placeholder="Alt text (optional)"
+                            onChange={(event) =>
+                              updateBlock(index, {
+                                ...block,
+                                items: block.items.map((entry, entryIndex) =>
+                                  entryIndex === itemIndex
+                                    ? { ...entry, description: event.target.value }
+                                    : entry,
+                                ),
+                              })
+                            }
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateBlock(index, {
+                              ...block,
+                              items: block.items.filter((_, entryIndex) => entryIndex !== itemIndex),
+                            })
+                          }
+                          className="grid h-9 w-9 shrink-0 place-items-center rounded text-ink-500 hover:bg-red-500/10 hover:text-red-300"
+                          aria-label="Remove image"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateBlock(index, {
+                          ...block,
+                          items: [...block.items, { url: "", description: "" }],
+                        })
+                      }
+                      className="btn-secondary h-8 px-3 text-xs"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add image
+                    </button>
+                  </div>
+                )}
+
+                {block.type === "buttons" && (
+                  <div>
+                    <p className="text-[11px] leading-5 text-ink-500">
+                      Pick which categories appear as buttons. Leave all unchecked to show every
+                      category automatically (including new ones).
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {config.tickets.categories.map((category) => {
+                        const active = block.categories.includes(category.id);
+                        return (
+                          <button
+                            key={category.id}
+                            type="button"
+                            onClick={() =>
+                              updateBlock(index, {
+                                ...block,
+                                categories: active
+                                  ? block.categories.filter((id) => id !== category.id)
+                                  : [...block.categories, category.id],
+                              })
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] transition-colors ${
+                              active
+                                ? "border-accent/40 bg-accent/10 text-white"
+                                : "border-white/10 bg-ink-900 text-ink-400 hover:text-white"
+                            }`}
+                          >
+                            {category.emoji && <span>{category.emoji}</span>}
+                            {category.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-2 font-mono text-[10px] text-ink-600">
+                      {block.categories.length === 0
+                        ? "Showing all categories"
+                        : `${block.categories.length} selected`}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="card p-3">
+          <p className="label">Add a block</p>
+          <div className="flex flex-wrap gap-1.5">
+            {addButtons.map((entry) => (
+              <button
+                key={entry.label}
+                type="button"
+                onClick={() => add(entry.block)}
+                className="btn-secondary h-8 px-2.5 text-xs"
+              >
+                <entry.icon className="h-3.5 w-3.5" />
+                {entry.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="lg:sticky lg:top-6">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-[10px] font-medium uppercase tracking-wider text-ink-500">
+            Live preview
+          </p>
+          <span className="badge">Components V2</span>
+        </div>
+        <PanelPreview config={config} />
+        <p className="mt-2 text-[11px] leading-5 text-ink-500">
+          The panel is posted with a single container. Discord limits a message to 40 total
+          components; keep the block count reasonable.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function GripHandle({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="grid h-6 w-6 place-items-center rounded border border-white/10 bg-ink-900 text-ink-400">
+      {children}
+    </span>
+  );
+}

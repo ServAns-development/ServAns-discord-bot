@@ -1,0 +1,35 @@
+{
+  "name": "servans-ticket-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ServAns support tickets: a Discord bot with a web dashboard, Components V2 container editor and Discord login.",
+  "scripts": {
+    "dev": "next dev",
+    "dev:bot": "tsx watch bot/index.ts",
+    "dev:all": "concurrently -n web,bot -c cyan,magenta \"npm:dev\" \"npm:dev:bot\"",
+    "bot": "tsx bot/index.ts",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "discord.js": "^14.25.0",
+    "geist": "^1.9.2",
+    "lucide-react": "^1.81.0",
+    "mongodb": "^6.22.0",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.2.1",
+    "postcss": "^8.5.0",
+    "tailwindcss": "^3.4.19",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3"
+  }
+}

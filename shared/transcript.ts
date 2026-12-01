@@ -1,0 +1,122 @@
+import type { BotConfig, TicketRecord } from "./types";
+import { avatarUrl, type DiscordMessage } from "./discord";
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatDate(timestamp: number): string {
+  return new Date(timestamp).toLocaleString("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }) + " UTC";
+}
+
+function messageHtml(message: DiscordMessage): string {
+  const name = message.author.global_name || message.author.username;
+  const attachments = message.attachments
+    .map(
+      (attachment) =>
+        `<a class="attachment" href="${escapeHtml(attachment.url)}" target="_blank" rel="noreferrer">📎 ${escapeHtml(
+          attachment.filename,
+        )}</a>`,
+    )
+    .join("");
+  const content = message.content ? `<div class="content">${escapeHtml(message.content)}</div>` : "";
+  return `<article class="message">
+    <img class="avatar" src="${escapeHtml(
+      avatarUrl(message.author.id, message.author.avatar, 64),
+    )}" alt="" />
+    <div class="body">
+      <div class="meta">
+        <span class="author">${escapeHtml(name)}</span>
+        ${message.author.bot ? '<span class="bot">BOT</span>' : ""}
+        <time>${escapeHtml(formatDate(new Date(message.timestamp).getTime()))}</time>
+      </div>
+      ${content}
+      ${attachments}
+    </div>
+  </article>`;
+}
+
+export function buildTranscriptHtml(
+  config: BotConfig,
+  ticket: TicketRecord,
+  messages: DiscordMessage[],
+): string {
+  const number = String(ticket.number).padStart(4, "0");
+  const ordered = messages
+    .slice()
+    .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+  const rows = ordered.map(messageHtml).join("\n");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeHtml(config.appName)} ticket #${number} transcript</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #000; color: #ededed;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 40px 20px 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -0.01em; }
+  .brand img { width: 28px; height: 28px; border-radius: 7px; border: 1px solid rgba(255,255,255,.1); }
+  h1 { margin: 24px 0 4px; font-size: 22px; letter-spacing: -0.02em; }
+  .sub { color: #a1a1aa; font-size: 13px; line-height: 1.7; }
+  .meta-card {
+    margin: 24px 0 28px; border: 1px solid rgba(255,255,255,.08); background: #09090b;
+    border-radius: 12px; padding: 16px 18px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 12px 24px; font-size: 13px;
+  }
+  .meta-card span { color: #71717a; display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 3px; }
+  .messages { border: 1px solid rgba(255,255,255,.08); border-radius: 12px; overflow: hidden; }
+  .message { display: flex; gap: 12px; padding: 14px 16px; border-top: 1px solid rgba(255,255,255,.05); }
+  .message:first-child { border-top: 0; }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; background: #27272e; flex: none; }
+  .body { min-width: 0; flex: 1; }
+  .meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .author { font-weight: 600; font-size: 14px; color: #fff; }
+  .bot { font-size: 9px; font-weight: 700; background: #3291ff; color: #001428; padding: 1px 5px; border-radius: 4px; }
+  time { font-size: 11px; color: #71717a; }
+  .content { margin-top: 4px; font-size: 14px; line-height: 1.65; color: #d4d4d8; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .attachment { display: inline-block; margin-top: 6px; margin-right: 10px; color: #3291ff; font-size: 12px; }
+  .empty { color: #71717a; padding: 24px; text-align: center; font-size: 13px; }
+  footer { margin-top: 24px; color: #52525b; font-size: 11px; text-align: center; }
+  @media (max-width: 560px) { .meta-card { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand"><img src="https://servans.matumaka.com/assets/svg/icon_white.svg" alt="" />${escapeHtml(
+      config.appName,
+    )}</div>
+    <h1>Ticket #${number} · ${escapeHtml(ticket.categoryLabel)}</h1>
+    <p class="sub">Transcript generated ${escapeHtml(formatDate(Date.now()))}.</p>
+    <div class="meta-card">
+      <div><span>Opened by</span>${escapeHtml(ticket.username)} (${escapeHtml(ticket.userId)})</div>
+      <div><span>Opened</span>${escapeHtml(formatDate(ticket.createdAt))}</div>
+      <div><span>Claimed by</span>${escapeHtml(ticket.claimedByName || "Unclaimed")}</div>
+      <div><span>Closed by</span>${escapeHtml(ticket.closedByName || "Unknown")}</div>
+      <div><span>Closed</span>${escapeHtml(ticket.closedAt ? formatDate(ticket.closedAt) : "Open")}</div>
+      <div><span>Messages</span>${ordered.length}</div>
+    </div>
+    <div class="messages">
+      ${rows || '<div class="empty">No messages were captured before the ticket closed.</div>'}
+    </div>
+    <footer>${escapeHtml(config.appName)} support · Ticket #${number}</footer>
+  </div>
+</body>
+</html>`;
+}

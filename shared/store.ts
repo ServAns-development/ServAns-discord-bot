@@ -1,0 +1,293 @@
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import type { TicketRecord } from "./types";
+
+export type TicketStore = {
+  readonly kind: "file" | "mongo";
+  init(): Promise<void>;
+  nextNumber(guildId: string): Promise<number>;
+  insertTicket(ticket: TicketRecord): Promise<void>;
+  updateTicket(id: string, patch: Partial<TicketRecord>): Promise<TicketRecord | null>;
+  getTicket(id: string): Promise<TicketRecord | null>;
+  listTickets(): Promise<TicketRecord[]>;
+  findOpenForUser(guildId: string, userId: string): Promise<TicketRecord[]>;
+  setTranscript(id: string, html: string): Promise<void>;
+  getTranscript(id: string): Promise<string | null>;
+};
+
+export function newTicketId(): string {
+  return randomUUID();
+}
+
+function dataDir(): string {
+  return path.resolve(/* turbopackIgnore: true */ process.cwd(), process.env.DATA_DIR?.trim() || "data");
+}
+
+type FileData = {
+  tickets: TicketRecord[];
+  counters: Record<string, number>;
+};
+
+class FileStore implements TicketStore {
+  readonly kind = "file" as const;
+  private readonly dir = dataDir();
+  private readonly file = path.join(this.dir, "tickets.json");
+  private readonly lockFile = path.join(this.dir, ".tickets.lock");
+
+  async init(): Promise<void> {
+    await fs.mkdir(path.join(this.dir, "transcripts"), { recursive: true });
+  }
+
+  private async readData(): Promise<FileData> {
+    try {
+      const raw = await fs.readFile(this.file, "utf8");
+      const parsed = JSON.parse(raw) as Partial<FileData>;
+      return {
+        tickets: Array.isArray(parsed.tickets) ? parsed.tickets : [],
+        counters: parsed.counters && typeof parsed.counters === "object" ? parsed.counters : {},
+      };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return { tickets: [], counters: {} };
+      }
+      console.error("[store] Could not read tickets.json:", error);
+      return { tickets: [], counters: {} };
+    }
+  }
+
+  private async writeData(data: FileData): Promise<void> {
+    await fs.mkdir(this.dir, { recursive: true });
+    const temporary = `${this.file}.${process.pid}.${Date.now()}.tmp`;
+    await fs.writeFile(temporary, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+    await fs.rename(temporary, this.file);
+  }
+
+  /**
+   * The web dashboard and the bot are separate processes. A tiny lock file
+   * keeps their reads-modify-writes from clobbering each other when the local
+   * JSON store is used.
+   */
+  private async withLock<T>(work: () => Promise<T>): Promise<T> {
+    await this.init();
+    const started = Date.now();
+    let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
+    while (!handle) {
+      try {
+        handle = await fs.open(this.lockFile, "wx");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+          throw error;
+        }
+        try {
+          const stat = await fs.stat(this.lockFile);
+          if (Date.now() - stat.mtimeMs > 30_000) {
+            await fs.unlink(this.lockFile).catch(() => undefined);
+            continue;
+          }
+        } catch {
+          continue;
+        }
+        if (Date.now() - started > 8_000) {
+          throw new Error("Timed out waiting for the local ticket store lock");
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25 + Math.random() * 25));
+      }
+    }
+    try {
+      return await work();
+    } finally {
+      await handle.close().catch(() => undefined);
+      await fs.unlink(this.lockFile).catch(() => undefined);
+    }
+  }
+
+  async nextNumber(guildId: string): Promise<number> {
+    return this.withLock(async () => {
+      const data = await this.readData();
+      const next = (data.counters[guildId] ?? 0) + 1;
+      data.counters[guildId] = next;
+      await this.writeData(data);
+      return next;
+    });
+  }
+
+  async insertTicket(ticket: TicketRecord): Promise<void> {
+    await this.withLock(async () => {
+      const data = await this.readData();
+      data.tickets = data.tickets.filter((entry) => entry.id !== ticket.id);
+      data.tickets.unshift({ ...ticket });
+      await this.writeData(data);
+    });
+  }
+
+  async updateTicket(id: string, patch: Partial<TicketRecord>): Promise<TicketRecord | null> {
+    return this.withLock(async () => {
+      const data = await this.readData();
+      const index = data.tickets.findIndex((ticket) => ticket.id === id);
+      if (index === -1) {
+        return null;
+      }
+      data.tickets[index] = { ...data.tickets[index], ...patch, id };
+      await this.writeData(data);
+      return structuredClone(data.tickets[index]);
+    });
+  }
+
+  async getTicket(id: string): Promise<TicketRecord | null> {
+    const data = await this.readData();
+    const found = data.tickets.find((ticket) => ticket.id === id);
+    return found ? structuredClone(found) : null;
+  }
+
+  async listTickets(): Promise<TicketRecord[]> {
+    const data = await this.readData();
+    return data.tickets
+      .slice()
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((ticket) => structuredClone(ticket));
+  }
+
+  async findOpenForUser(guildId: string, userId: string): Promise<TicketRecord[]> {
+    const data = await this.readData();
+    return data.tickets
+      .filter(
+        (ticket) =>
+          ticket.status === "open" && ticket.guildId === guildId && ticket.userId === userId,
+      )
+      .map((ticket) => structuredClone(ticket));
+  }
+
+  async setTranscript(id: string, html: string): Promise<void> {
+    const target = path.join(this.dir, "transcripts", `${id}.html`);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, html, "utf8");
+    await this.updateTicket(id, { hasTranscript: true });
+  }
+
+  async getTranscript(id: string): Promise<string | null> {
+    try {
+      return await fs.readFile(path.join(this.dir, "transcripts", `${id}.html`), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return null;
+      }
+      throw error;
+    }
+  }
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+class MongoStore implements TicketStore {
+  readonly kind = "mongo" as const;
+  private client: any = null;
+  private database: any = null;
+  private connecting: Promise<void> | null = null;
+
+  private async db(): Promise<any> {
+    if (this.database) {
+      return this.database;
+    }
+    if (!this.connecting) {
+      this.connecting = (async () => {
+        const { MongoClient } = await import("mongodb");
+        const uri = process.env.MONGODB_URI as string;
+        this.client = new MongoClient(uri, { serverSelectionTimeoutMS: 10_000 });
+        await this.client.connect();
+        this.database = this.client.db(process.env.MONGODB_DB?.trim() || undefined);
+      })();
+    }
+    await this.connecting;
+    return this.database;
+  }
+
+  async init(): Promise<void> {
+    const db = await this.db();
+    await Promise.all([
+      db.collection("tickets").createIndex({ id: 1 }, { unique: true }),
+      db.collection("tickets").createIndex({ guildId: 1, userId: 1, status: 1 }),
+      db.collection("tickets").createIndex({ createdAt: -1 }),
+    ]);
+  }
+
+  async nextNumber(guildId: string): Promise<number> {
+    const db = await this.db();
+    const result = await db.collection("counters").findOneAndUpdate(
+      { _id: `ticket:${guildId}` },
+      { $inc: { value: 1 } },
+      { upsert: true, returnDocument: "after" },
+    );
+    return Number(result?.value ?? 1);
+  }
+
+  async insertTicket(ticket: TicketRecord): Promise<void> {
+    const db = await this.db();
+    await db.collection("tickets").insertOne({ ...ticket });
+  }
+
+  async updateTicket(id: string, patch: Partial<TicketRecord>): Promise<TicketRecord | null> {
+    const db = await this.db();
+    const updated = await db.collection("tickets").findOneAndUpdate(
+      { id },
+      { $set: { ...patch, id } },
+      { returnDocument: "after", projection: { _id: 0 } },
+    );
+    return (updated as TicketRecord | null) ?? null;
+  }
+
+  async getTicket(id: string): Promise<TicketRecord | null> {
+    const db = await this.db();
+    return (await db.collection("tickets").findOne({ id }, { projection: { _id: 0 } })) as
+      | TicketRecord
+      | null;
+  }
+
+  async listTickets(): Promise<TicketRecord[]> {
+    const db = await this.db();
+    return (await db
+      .collection("tickets")
+      .find({}, { projection: { _id: 0 } })
+      .sort({ createdAt: -1 })
+      .toArray()) as TicketRecord[];
+  }
+
+  async findOpenForUser(guildId: string, userId: string): Promise<TicketRecord[]> {
+    const db = await this.db();
+    return (await db
+      .collection("tickets")
+      .find(
+        { guildId, userId, status: "open" },
+        { projection: { _id: 0 } },
+      )
+      .toArray()) as TicketRecord[];
+  }
+
+  async setTranscript(id: string, html: string): Promise<void> {
+    const db = await this.db();
+    await db.collection("transcripts").replaceOne({ _id: id }, { _id: id, html }, { upsert: true });
+    await this.updateTicket(id, { hasTranscript: true });
+  }
+
+  async getTranscript(id: string): Promise<string | null> {
+    const db = await this.db();
+    const row = await db.collection("transcripts").findOne({ _id: id });
+    return row && typeof row.html === "string" ? row.html : null;
+  }
+}
+
+const globalStore = globalThis as typeof globalThis & {
+  __servansTicketStore?: TicketStore;
+};
+
+export function getStore(): TicketStore {
+  if (!globalStore.__servansTicketStore) {
+    globalStore.__servansTicketStore = process.env.MONGODB_URI?.trim()
+      ? new MongoStore()
+      : new FileStore();
+  }
+  return globalStore.__servansTicketStore;
+}
+
+export function storeKindLabel(): string {
+  return process.env.MONGODB_URI?.trim() ? "MongoDB" : "Local JSON";
+}

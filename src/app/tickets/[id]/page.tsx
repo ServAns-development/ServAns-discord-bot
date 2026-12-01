@@ -1,0 +1,200 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  ArrowLeft,
+  Clock,
+  Download,
+  ExternalLink,
+  Hash,
+  Lock,
+  MessageSquare,
+  User,
+  UserCheck,
+} from "lucide-react";
+import { readConfig } from "@shared/config";
+import { getStore } from "@shared/store";
+import { formatDuration } from "@shared/stats";
+import { AppShell } from "@/components/app-shell";
+import { StatusBadge } from "@/components/ui";
+import { TicketActions } from "@/components/ticket-actions";
+import { formatDate, ticketNumber } from "@/lib/format";
+import { requireTickets } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+function DetailRow({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: typeof User;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-2.5 border-t border-white/[0.06] py-2.5 first:border-t-0 first:pt-0 last:pb-0">
+      <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-500" />
+      <div className="min-w-0 flex-1">
+        <p className="text-[10px] font-medium uppercase tracking-wider text-ink-500">{label}</p>
+        <div className="mt-0.5 text-xs text-ink-200">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export default async function TicketDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireTickets();
+  const { id } = await params;
+  const store = getStore();
+  const ticket = await store.getTicket(id);
+  if (!ticket) {
+    notFound();
+  }
+  const config = await readConfig();
+  const transcript = ticket.hasTranscript ? await store.getTranscript(ticket.id) : null;
+  const channelUrl =
+    ticket.status === "open" && config.guildId
+      ? `https://discord.com/channels/${config.guildId}/${ticket.channelId}`
+      : null;
+
+  return (
+    <AppShell user={user}>
+      <div className="space-y-6">
+        <div>
+          <Link
+            href="/tickets"
+            className="inline-flex items-center gap-1.5 text-xs text-ink-400 transition-colors hover:text-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> All tickets
+          </Link>
+          <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-mono text-xs text-ink-500">{ticketNumber(ticket.number)}</p>
+                <StatusBadge status={ticket.status} claimed={Boolean(ticket.claimedBy)} />
+              </div>
+              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+                {ticket.categoryLabel}
+              </h1>
+              <p className="mt-1 text-sm text-ink-400">
+                Opened by <span className="text-ink-200">{ticket.username}</span> ·{" "}
+                <span className="font-mono text-xs">{ticket.userId}</span>
+              </p>
+            </div>
+            <TicketActions
+              ticketId={ticket.id}
+              status={ticket.status}
+              claimedBy={ticket.claimedBy}
+              currentUserId={user.id}
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="space-y-4">
+            {ticket.status === "open" ? (
+              <div className="card p-8 text-center">
+                <MessageSquare className="mx-auto h-6 w-6 text-ink-500" />
+                <h2 className="mt-3 text-sm font-medium text-white">This ticket is still open</h2>
+                <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-ink-500">
+                  Messages stay in Discord. Claim the ticket to let the team know you are handling
+                  it, or close it to save the transcript here.
+                </p>
+                {channelUrl && (
+                  <a
+                    href={channelUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-secondary mt-5"
+                  >
+                    <ExternalLink className="h-4 w-4" /> Open Discord channel
+                  </a>
+                )}
+              </div>
+            ) : transcript ? (
+              <div className="card overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
+                  <div>
+                    <p className="text-xs font-medium text-white">Transcript</p>
+                    <p className="mt-0.5 text-[11px] text-ink-500">
+                      {ticket.messageCount} messages captured
+                    </p>
+                  </div>
+                  <a
+                    href={`/api/tickets/${ticket.id}/transcript`}
+                    className="btn-secondary h-8 px-3 text-xs"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Download HTML
+                  </a>
+                </div>
+                <iframe
+                  title="Ticket transcript"
+                  srcDoc={transcript}
+                  sandbox="allow-popups allow-popups-to-escape-sandbox"
+                  className="h-[640px] w-full border-0 bg-black"
+                />
+              </div>
+            ) : (
+              <div className="card p-8 text-center">
+                <Lock className="mx-auto h-6 w-6 text-ink-500" />
+                <h2 className="mt-3 text-sm font-medium text-white">Ticket closed</h2>
+                <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-ink-500">
+                  No transcript was saved for this ticket. Transcripts are created from now on when
+                  a ticket closes.
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-4">
+            <div className="card p-4">
+              <p className="mb-3 text-xs font-medium text-white">Details</p>
+              <DetailRow icon={User} label="Opened by">
+                {ticket.username}
+                <span className="ml-1.5 font-mono text-[10px] text-ink-500">{ticket.userId}</span>
+              </DetailRow>
+              <DetailRow icon={UserCheck} label="Claimed by">
+                {ticket.claimedByName || <span className="text-ink-500">Nobody yet</span>}
+              </DetailRow>
+              <DetailRow icon={Clock} label="Opened">
+                {formatDate(ticket.createdAt)}
+              </DetailRow>
+              <DetailRow icon={Clock} label="First response">
+                {ticket.firstResponseAt
+                  ? formatDuration(ticket.firstResponseAt - ticket.createdAt)
+                  : "—"}
+              </DetailRow>
+              <DetailRow icon={Lock} label="Closed">
+                {ticket.closedAt ? (
+                  <>
+                    {formatDate(ticket.closedAt)}
+                    <span className="mt-0.5 block text-[11px] text-ink-500">
+                      by {ticket.closedByName || "Unknown"}
+                      {ticket.closeReason ? ` · ${ticket.closeReason}` : ""}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-ink-500">Still open</span>
+                )}
+              </DetailRow>
+              <DetailRow icon={MessageSquare} label="Messages">
+                {ticket.messageCount > 0 ? ticket.messageCount : "Captured on close"}
+              </DetailRow>
+              <DetailRow icon={Hash} label="Channel">
+                <span className="font-mono text-[10px] text-ink-400">{ticket.channelId}</span>
+              </DetailRow>
+            </div>
+
+            <div className="card p-4">
+              <p className="text-xs font-medium text-white">Ticket category</p>
+              <p className="mt-1 text-xs leading-5 text-ink-500">
+                {config.tickets.categories.find((entry) => entry.id === ticket.categoryId)
+                  ?.description || "No description configured for this category."}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </AppShell>
+  );
+}

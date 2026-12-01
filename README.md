@@ -197,6 +197,26 @@ add `MONGODB_URI` to `.env` and point it at a reachable database.
 
 ---
 
+## Vercel
+
+The dashboard runs on Vercel as a standard Next.js app; `vercel.json` is included.
+
+1. Import the repository in Vercel (framework: **Next.js**).
+2. Add these environment variables in **Project → Settings → Environment Variables**:
+   `APP_URL`, `SESSION_SECRET`, `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`,
+   `DISCORD_CLIENT_SECRET` and `MONGODB_URI` (optionally `MONGODB_DB`).
+3. Add `https://<your-project>.vercel.app/api/auth/discord/callback` to the Discord OAuth
+   redirects, and set `APP_URL` to the same origin.
+4. The Discord gateway bot **cannot** run on Vercel serverless functions. Host `npm run bot` on a
+   VPS, Railway, Fly.io or Docker, using the same `MONGODB_URI` so both processes share tickets.
+5. Vercel functions have a read-only, ephemeral filesystem. Use MongoDB for storage — the local
+   JSON store only works on a writable host such as Docker or a VPS.
+6. `config.json` is read-only in the deployment, so dashboard **Save** / **Publish** cannot write
+   it there. Edit `config.json` in the repo and redeploy (or run the dashboard on Docker/VPS) when
+   you need to change the panel or categories.
+
+---
+
 ## Production notes
 
 - Run behind HTTPS and set `APP_URL=https://your-domain` so cookies are marked secure.

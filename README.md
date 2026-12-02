@@ -245,6 +245,22 @@ The dashboard runs on Vercel as a standard Next.js app; `vercel.json` is include
 6. The first request imports `config.json` into MongoDB once. After that, edit the panel, welcome
    container, categories and roles from the dashboard.
 
+### SparkedHost / Pterodactyl-style bot hosts
+
+The bot can run on a Node.js bot host while Vercel keeps serving the dashboard:
+
+1. Create a **Discord Bot Hosting** service with the **Node.js 12-26 & TypeScript** runtime.
+2. In **Startup → Git**, use `https://github.com/ServAns-development/ServAns-discord-bot.git`,
+   branch `main`, your GitHub username and a personal access token (Contents: Read).
+3. Empty the **File Manager**, then **Settings → Reinstall server** to pull the repository.
+4. Set the main/startup file to **`start-bot.js`** (it registers `tsx` and starts `bot/index.ts`).
+5. Add `DISCORD_TOKEN`, `MONGODB_URI`, `MONGODB_DB` and `APP_URL` as panel variables, using the
+   **same `MONGODB_URI`** as Vercel.
+6. Enable **Server Members** and **Message Content** intents in the Discord developer portal.
+
+If dependencies are not installed automatically, set **Node Packages** to
+`discord.js mongodb tsx`. The Git pull is manual: repeat step 3 after pushing changes.
+
 ---
 
 ## Production notes

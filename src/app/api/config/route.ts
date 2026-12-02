@@ -32,9 +32,9 @@ export async function PATCH(request: Request) {
     const config = await writeConfig(body.config);
     return NextResponse.json({ ok: true, config });
   } catch (error) {
-    console.error("[api] Could not save config.json:", error);
+    console.error("[api] Could not save the configuration:", error);
     return jsonError(
-      "Could not write config.json. Check that the file and its folder are writable by the dashboard.",
+      "Could not save the configuration. Check that MONGODB_URI is valid and the database is reachable.",
       500,
     );
   }

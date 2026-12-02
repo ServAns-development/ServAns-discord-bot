@@ -1,15 +1,8 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import type { BotConfig, ButtonStyle, TicketCategory } from "@shared/types";
+import type { BotConfig, TicketCategory } from "@shared/types";
 import { ChannelSelect, Field, RolePicker, type ChannelOption, type RoleOption } from "./fields";
-
-const STYLES: { value: ButtonStyle; label: string }[] = [
-  { value: "primary", label: "Blurple" },
-  { value: "secondary", label: "Grey" },
-  { value: "success", label: "Green" },
-  { value: "danger", label: "Red" },
-];
 
 function uniqueId(config: BotConfig, base: string): string {
   const used = new Set(config.tickets.categories.map((category) => category.id));
@@ -48,7 +41,7 @@ export function CategoriesEditor({
     );
     if (previous.id !== category.id) {
       const blocks = config.panel.blocks.map((block) =>
-        block.type === "buttons"
+        block.type === "select"
           ? {
               ...block,
               categories: block.categories.map((id) => (id === previous.id ? category.id : id)),
@@ -72,10 +65,9 @@ export function CategoriesEditor({
       label: "New category",
       description: "What is this category for?",
       emoji: "💬",
-      channelCategoryId: "",
+      threadChannelId: "",
       pingRoleIds: [],
       staffRoleIds: [],
-      buttonStyle: "primary",
       welcome: "Thanks for reaching out! A member of the team will be with you shortly.",
     };
     setCategories([...config.tickets.categories, category]);
@@ -93,7 +85,7 @@ export function CategoriesEditor({
     }
     const categories = config.tickets.categories.filter((_, entryIndex) => entryIndex !== index);
     const blocks = config.panel.blocks.map((block) =>
-      block.type === "buttons"
+      block.type === "select"
         ? { ...block, categories: block.categories.filter((id) => id !== category.id) }
         : block,
     );
@@ -110,8 +102,8 @@ export function CategoriesEditor({
         <div>
           <p className="text-sm font-medium text-white">Ticket categories</p>
           <p className="mt-0.5 text-xs text-ink-500">
-            Each category becomes a button on the panel and gets its own channel category and staff
-            pings.
+            Each category becomes an option in the panel dropdown and gets its own private thread
+            and staff pings.
           </p>
         </div>
         <button type="button" onClick={addCategory} className="btn-primary h-8 px-3 text-xs">
@@ -173,27 +165,9 @@ export function CategoriesEditor({
                 onChange={(event) => updateCategory(index, { ...category, emoji: event.target.value })}
               />
             </Field>
-            <Field label="Button style">
-              <select
-                className="select"
-                value={category.buttonStyle}
-                onChange={(event) =>
-                  updateCategory(index, {
-                    ...category,
-                    buttonStyle: event.target.value as ButtonStyle,
-                  })
-                }
-              >
-                {STYLES.map((style) => (
-                  <option key={style.value} value={style.value}>
-                    {style.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
             <Field
               label="Description"
-              hint="Shown on the category and used as the fallback welcome text."
+              hint="Shown under the option in the dropdown and used as the fallback welcome text."
               className="sm:col-span-2"
             >
               <input
@@ -206,15 +180,15 @@ export function CategoriesEditor({
               />
             </Field>
             <Field
-              label="Discord channel category"
-              hint="Where ticket channels are created. Falls back to the default in General."
+              label="Thread channel"
+              hint="Where private ticket threads for this category are created. Falls back to the default in General."
             >
               <ChannelSelect
-                value={category.channelCategoryId}
-                onChange={(value) => updateCategory(index, { ...category, channelCategoryId: value })}
+                value={category.threadChannelId}
+                onChange={(value) => updateCategory(index, { ...category, threadChannelId: value })}
                 channels={channels}
-                type={4}
-                noneLabel="Use the default category"
+                type={0}
+                noneLabel="Use the default thread channel"
               />
             </Field>
             <Field label="Ping roles on open" hint="Mentioned when a ticket is opened.">

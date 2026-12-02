@@ -108,11 +108,19 @@ export async function requireStats(): Promise<SessionUser> {
   return user;
 }
 
-/** Any configured ticket role (plus admins, CEOs and moderators). */
+/**
+ * Any signed-in server member can open the ticket area: staff see every
+ * ticket, regular members only see their own conversations.
+ */
 export async function requireTickets(): Promise<SessionUser> {
+  return requireSession();
+}
+
+/** Staff-only pages (statistics, transcripts for every ticket). */
+export async function requireTicketStaff(): Promise<SessionUser> {
   const user = await requireSession();
   if (!user.access.canUseTickets) {
-    redirect("/no-access");
+    redirect("/tickets");
   }
   return user;
 }

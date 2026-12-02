@@ -12,19 +12,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!user) {
     return jsonError("Sign in required", 401);
   }
-  if (!user.access.canUseTickets) {
-    return jsonError("You do not have permission to handle tickets", 403);
-  }
   const { id } = await context.params;
   const store = getStore();
   const ticket = await store.getTicket(id);
   if (!ticket) {
     return jsonError("Ticket not found", 404);
   }
+  const config = await readConfig();
+  const isOwner = ticket.userId === user.id;
+  if (!user.access.canUseTickets && !(isOwner && config.tickets.allowUserClose)) {
+    return jsonError("You do not have permission to close this ticket", 403);
+  }
   const body = await readJson(request);
   const reason = typeof body?.reason === "string" ? body.reason.slice(0, 300) : null;
   try {
-    const config = await readConfig();
     const updated = await closeTicket({
       config,
       ticket,

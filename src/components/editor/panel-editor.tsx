@@ -3,30 +3,16 @@
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
   Image as ImageIcon,
   Minus,
-  MousePointerClick,
   Plus,
   Rows3,
   Trash2,
   Type,
 } from "lucide-react";
-import type { BotConfig, ButtonStyle, PanelBlock } from "@shared/types";
-import { Field } from "./fields";
-
-const STYLES: { value: ButtonStyle; label: string; className: string }[] = [
-  { value: "primary", label: "Blurple", className: "bg-[#5865f2] text-white" },
-  { value: "secondary", label: "Grey", className: "bg-[#4e5058] text-white" },
-  { value: "success", label: "Green", className: "bg-[#248046] text-white" },
-  { value: "danger", label: "Red", className: "bg-[#da373c] text-white" },
-];
-
-const BUTTON_CLASS: Record<ButtonStyle, string> = {
-  primary: "bg-[#5865f2] text-white",
-  secondary: "bg-[#4e5058] text-white",
-  success: "bg-[#248046] text-white",
-  danger: "bg-[#da373c] text-white",
-};
+import type { BotConfig, PanelBlock } from "@shared/types";
+import { ChannelSelect, Field, ImageInput, type ChannelOption } from "./fields";
 
 function escapeHtml(value: string): string {
   return value
@@ -67,8 +53,8 @@ function blockLabel(block: PanelBlock): string {
       return "Separator";
     case "gallery":
       return "Media gallery";
-    case "buttons":
-      return "Ticket buttons";
+    case "select":
+      return "Ticket dropdown";
   }
 }
 
@@ -83,8 +69,8 @@ function BlockIcon({ block }: { block: PanelBlock }) {
       return <Minus className={className} />;
     case "gallery":
       return <ImageIcon className={className} />;
-    case "buttons":
-      return <MousePointerClick className={className} />;
+    case "select":
+      return <ChevronDown className={className} />;
   }
 }
 
@@ -153,29 +139,23 @@ function PanelPreview({ config }: { config: BotConfig }) {
                 ? config.tickets.categories
                 : config.tickets.categories.filter((category) => wanted.has(category.id));
             return (
-              <div key={index} className="flex flex-wrap gap-2 pt-1">
-                {categories.length === 0 ? (
-                  <span className="rounded bg-[#4e5058] px-3 py-1.5 text-xs text-white opacity-50">
-                    No ticket categories configured
-                  </span>
-                ) : (
-                  categories.map((category) => (
-                    <span
-                      key={category.id}
-                      className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium ${BUTTON_CLASS[category.buttonStyle]}`}
-                    >
-                      {category.emoji && <span>{category.emoji}</span>}
-                      {category.label}
-                    </span>
-                  ))
-                )}
+              <div key={index} className="pt-1">
+                <div className="flex items-center justify-between rounded border border-[#3f4147] bg-[#1e1f22] px-3 py-2 text-[13px] text-[#949ba4]">
+                  <span>{block.placeholder || "Choose a ticket category…"}</span>
+                  <ChevronDown className="h-4 w-4" />
+                </div>
+                <p className="mt-1 text-[10px] text-[#949ba4]">
+                  {categories.length === 0
+                    ? "No ticket categories configured"
+                    : `${categories.length} categor${categories.length === 1 ? "y" : "ies"} in the dropdown`}
+                </p>
               </div>
             );
           })}
         </div>
       </div>
       <p className="mt-2 px-1 text-[10px] text-[#949ba4]">
-        Buttons open a private ticket. This is how Components V2 will render in Discord.
+        The dropdown opens a private thread. Visitors continue the conversation on the website.
       </p>
     </div>
   );
@@ -184,9 +164,11 @@ function PanelPreview({ config }: { config: BotConfig }) {
 export function PanelEditor({
   config,
   onChange,
+  channels,
 }: {
   config: BotConfig;
   onChange: (config: BotConfig) => void;
+  channels: ChannelOption[];
 }) {
   function setBlocks(blocks: PanelBlock[]) {
     onChange({ ...config, panel: { ...config.panel, blocks } });
@@ -227,15 +209,39 @@ export function PanelEditor({
       block: { type: "gallery", items: [{ url: "", description: "" }] } as PanelBlock,
     },
     {
-      label: "Buttons",
-      icon: MousePointerClick,
-      block: { type: "buttons", categories: [] } as PanelBlock,
+      label: "Dropdown",
+      icon: ChevronDown,
+      block: {
+        type: "select",
+        placeholder: "Choose a ticket category…",
+        categories: [],
+      } as PanelBlock,
     },
   ];
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className="space-y-3">
+        <div className="card p-4">
+          <Field
+            label="Panel channel"
+            hint="The container is sent to this channel. Publishing again updates the same message."
+          >
+            <ChannelSelect
+              value={config.tickets.panelChannelId}
+              onChange={(value) =>
+                onChange({
+                  ...config,
+                  tickets: { ...config.tickets, panelChannelId: value },
+                })
+              }
+              channels={channels}
+              type={0}
+              noneLabel="Choose a channel"
+            />
+          </Field>
+        </div>
+
         <div className="card p-4">
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Container accent" hint="The colour bar on the left of the panel." className="flex-1">
@@ -342,12 +348,10 @@ export function PanelEditor({
                       placeholder="Section text"
                       maxLength={4000}
                     />
-                    <Field label="Thumbnail URL" hint="Optional. Must be an https image URL.">
-                      <input
-                        className="input"
+                    <Field label="Thumbnail" hint="Upload a picture or paste an https image URL.">
+                      <ImageInput
                         value={block.thumbnail}
-                        onChange={(event) => updateBlock(index, { ...block, thumbnail: event.target.value })}
-                        placeholder="https://…/image.png"
+                        onChange={(value) => updateBlock(index, { ...block, thumbnail: value })}
                       />
                     </Field>
                   </div>
@@ -390,15 +394,13 @@ export function PanelEditor({
                     {block.items.map((item, itemIndex) => (
                       <div key={itemIndex} className="flex items-start gap-2">
                         <div className="grid min-w-0 flex-1 gap-1.5">
-                          <input
-                            className="input h-9"
+                          <ImageInput
                             value={item.url}
-                            placeholder="https://…/image.png"
-                            onChange={(event) =>
+                            onChange={(value) =>
                               updateBlock(index, {
                                 ...block,
                                 items: block.items.map((entry, entryIndex) =>
-                                  entryIndex === itemIndex ? { ...entry, url: event.target.value } : entry,
+                                  entryIndex === itemIndex ? { ...entry, url: value } : entry,
                                 ),
                               })
                             }
@@ -449,13 +451,23 @@ export function PanelEditor({
                   </div>
                 )}
 
-                {block.type === "buttons" && (
-                  <div>
+                {block.type === "select" && (
+                  <div className="space-y-2">
+                    <Field label="Placeholder" hint="Shown before a category is selected.">
+                      <input
+                        className="input"
+                        value={block.placeholder}
+                        maxLength={150}
+                        onChange={(event) =>
+                          updateBlock(index, { ...block, placeholder: event.target.value })
+                        }
+                      />
+                    </Field>
                     <p className="text-[11px] leading-5 text-ink-500">
-                      Pick which categories appear as buttons. Leave all unchecked to show every
+                      Pick which categories appear in the dropdown. Leave all unchecked to show every
                       category automatically (including new ones).
                     </p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-1.5">
                       {config.tickets.categories.map((category) => {
                         const active = block.categories.includes(category.id);
                         return (
@@ -482,7 +494,7 @@ export function PanelEditor({
                         );
                       })}
                     </div>
-                    <p className="mt-2 font-mono text-[10px] text-ink-600">
+                    <p className="font-mono text-[10px] text-ink-600">
                       {block.categories.length === 0
                         ? "Showing all categories"
                         : `${block.categories.length} selected`}

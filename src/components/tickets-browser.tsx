@@ -21,10 +21,12 @@ export function TicketsBrowser({
   tickets,
   categories,
   currentUserId,
+  staff = true,
 }: {
   tickets: TicketRecord[];
   categories: TicketCategory[];
   currentUserId: string;
+  staff?: boolean;
 }) {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [category, setCategory] = useState("all");
@@ -91,7 +93,7 @@ export function TicketsBrowser({
                 mine
                   ? "border-accent/40 bg-accent/10 text-white"
                   : "border-white/10 bg-ink-850 text-ink-300 hover:text-white"
-              }`}
+              } ${staff ? "" : "hidden"}`}
             >
               <Filter className="h-3.5 w-3.5" />
               Claimed by me
@@ -100,7 +102,7 @@ export function TicketsBrowser({
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <div className="segmented">
-            {STATUSES.map((entry) => (
+            {STATUSES.filter((entry) => staff || entry.value === "all" || entry.value === "open" || entry.value === "closed").map((entry) => (
               <button
                 key={entry.value}
                 type="button"

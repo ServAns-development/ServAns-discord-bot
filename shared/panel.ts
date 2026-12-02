@@ -1,8 +1,9 @@
-import type { BotConfig, ButtonStyle, TicketCategory, TicketRecord } from "./types";
+import type { BotConfig, PanelBlock, TicketCategory, TicketRecord } from "./types";
 
 export const COMPONENT = {
   ACTION_ROW: 1,
   BUTTON: 2,
+  STRING_SELECT: 3,
   SECTION: 9,
   TEXT_DISPLAY: 10,
   THUMBNAIL: 11,
@@ -11,15 +12,10 @@ export const COMPONENT = {
   CONTAINER: 17,
 } as const;
 
-export const BUTTON_STYLE: Record<ButtonStyle, number> = {
-  primary: 1,
-  secondary: 2,
-  success: 3,
-  danger: 4,
-};
-
 export const MESSAGE_FLAG_COMPONENTS_V2 = 1 << 15;
 export const MESSAGE_FLAG_EPHEMERAL = 1 << 6;
+
+export const TICKET_SELECT_ID = "ticket_open";
 
 export function hexToInt(value: string): number {
   const parsed = Number.parseInt(value.replace(/^#/, ""), 16);
@@ -38,34 +34,8 @@ export function parseEmoji(value: string): Record<string, unknown> | undefined {
   return { name: raw };
 }
 
-export function buttonStyleValue(style: ButtonStyle | undefined): number {
-  return style ? BUTTON_STYLE[style] ?? 1 : 1;
-}
-
 function textDisplay(content: string): Record<string, unknown> {
   return { type: COMPONENT.TEXT_DISPLAY, content: content.slice(0, 4000) };
-}
-
-function categoryButton(category: TicketCategory): Record<string, unknown> {
-  const button: Record<string, unknown> = {
-    type: COMPONENT.BUTTON,
-    style: buttonStyleValue(category.buttonStyle),
-    label: category.label.slice(0, 80),
-    custom_id: `ticket_open:${category.id}`.slice(0, 100),
-  };
-  const emoji = parseEmoji(category.emoji);
-  if (emoji) {
-    button.emoji = emoji;
-  }
-  return button;
-}
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const rows: T[][] = [];
-  for (let index = 0; index < items.length; index += size) {
-    rows.push(items.slice(index, index + size));
-  }
-  return rows;
 }
 
 export function selectedCategories(
@@ -80,20 +50,30 @@ export function selectedCategories(
   return all.filter((category) => wanted.has(category.id));
 }
 
+type TextReplacer = (value: string) => string;
+
+const identity: TextReplacer = (value) => value;
+
 /**
- * Builds the Components V2 payload for the ticket panel. The result is the
- * `components` array for a single message containing one container.
+ * Builds the inner Components V2 blocks shared by the panel and the welcome
+ * message. Ticket select menus are only rendered for the panel.
  */
-export function renderPanelComponents(config: BotConfig): Record<string, unknown>[] {
+function renderBlocks(
+  blocks: PanelBlock[],
+  config: BotConfig,
+  replace: TextReplacer = identity,
+): Record<string, unknown>[] {
   const inner: Record<string, unknown>[] = [];
 
-  for (const block of config.panel.blocks) {
+  for (const block of blocks) {
     switch (block.type) {
-      case "text":
-        if (block.content.trim()) {
-          inner.push(textDisplay(block.content));
+      case "text": {
+        const content = replace(block.content).trim();
+        if (content) {
+          inner.push(textDisplay(content));
         }
         break;
+      }
       case "separator":
         inner.push({
           type: COMPONENT.SEPARATOR,
@@ -102,7 +82,7 @@ export function renderPanelComponents(config: BotConfig): Record<string, unknown
         });
         break;
       case "section": {
-        const content = block.content.trim();
+        const content = replace(block.content).trim();
         if (!content) {
           break;
         }
@@ -126,44 +106,76 @@ export function renderPanelComponents(config: BotConfig): Record<string, unknown
             type: COMPONENT.MEDIA_GALLERY,
             items: items.map((item) => ({
               media: { url: item.url },
-              ...(item.description ? { description: item.description.slice(0, 1024) } : {}),
+              ...(item.description
+                ? { description: replace(item.description).slice(0, 1024) }
+                : {}),
             })),
           });
         }
         break;
       }
-      case "buttons": {
+      case "select": {
         const categories = selectedCategories(block.categories, config);
         if (categories.length === 0) {
           inner.push({
             type: COMPONENT.ACTION_ROW,
             components: [
               {
-                type: COMPONENT.BUTTON,
-                style: 2,
-                label: "No ticket categories configured",
-                custom_id: "ticket_noop",
+                type: COMPONENT.STRING_SELECT,
+                custom_id: TICKET_SELECT_ID,
+                placeholder: "No ticket categories configured",
+                options: [{ label: "No categories", value: "none" }],
                 disabled: true,
+                min_values: 1,
+                max_values: 1,
               },
             ],
           });
           break;
         }
-        for (const row of chunk(categories, 5)) {
-          inner.push({
-            type: COMPONENT.ACTION_ROW,
-            components: row.map(categoryButton),
-          });
-        }
+        inner.push({
+          type: COMPONENT.ACTION_ROW,
+          components: [
+            {
+              type: COMPONENT.STRING_SELECT,
+              custom_id: TICKET_SELECT_ID,
+              placeholder: block.placeholder.slice(0, 150),
+              min_values: 1,
+              max_values: 1,
+              options: categories.slice(0, 25).map((category) => {
+                const option: Record<string, unknown> = {
+                  label: category.label.slice(0, 100),
+                  value: category.id.slice(0, 100),
+                };
+                if (category.description) {
+                  option.description = category.description.slice(0, 100);
+                }
+                const emoji = parseEmoji(category.emoji);
+                if (emoji) {
+                  option.emoji = emoji;
+                }
+                return option;
+              }),
+            },
+          ],
+        });
         break;
       }
     }
   }
 
+  return inner;
+}
+
+/**
+ * Builds the Components V2 payload for the ticket panel. The result is the
+ * `components` array for a single message containing one container.
+ */
+export function renderPanelComponents(config: BotConfig): Record<string, unknown>[] {
+  const inner = renderBlocks(config.panel.blocks, config);
   if (!inner.some((component) => component.type === COMPONENT.TEXT_DISPLAY)) {
     inner.unshift(textDisplay("## Support"));
   }
-
   return [
     {
       type: COMPONENT.CONTAINER,
@@ -173,14 +185,52 @@ export function renderPanelComponents(config: BotConfig): Record<string, unknown
   ];
 }
 
+export type WelcomeMember = {
+  id: string;
+  username: string;
+  displayName: string;
+  memberCount?: number;
+};
+
+/** Builds the welcome container sent when a member joins the server. */
+export function renderWelcomeComponents(
+  config: BotConfig,
+  member: WelcomeMember,
+): Record<string, unknown>[] {
+  const replacements: Record<string, string> = {
+    "{user}": `<@${member.id}>`,
+    "{username}": member.username,
+    "{displayName}": member.displayName,
+    "{server}": config.appName,
+    "{memberCount}": String(member.memberCount ?? ""),
+  };
+  const replace: TextReplacer = (value) =>
+    Object.entries(replacements).reduce(
+      (result, [token, replacement]) => result.split(token).join(replacement),
+      value,
+    );
+  const inner = renderBlocks(config.welcome.blocks, config, replace);
+  if (inner.length === 0) {
+    inner.push(textDisplay(`## Welcome to ${config.appName}, <@${member.id}>!`));
+  }
+  return [
+    {
+      type: COMPONENT.CONTAINER,
+      accent_color: hexToInt(config.welcome.accentColor),
+      components: inner,
+    },
+  ];
+}
+
 export type TicketMessageOptions = {
   claimedByName?: string | null;
   viewerIsStaff?: boolean;
   closed?: boolean;
+  websiteUrl?: string | null;
 };
 
 /**
- * The message posted inside a freshly opened ticket channel. The buttons are
+ * The message posted inside a freshly opened ticket thread. The buttons are
  * handled by the bot; `ticketId` is stored with the ticket record.
  */
 export function renderTicketComponents(
@@ -200,11 +250,17 @@ export function renderTicketComponents(
       ? `🙋 Claimed by **${claimedByName}**`
       : "🕓 Waiting for a team member";
 
+  const lines = [
+    `**Opened by** <@${ticket.userId}>`,
+    `**Opened** <t:${Math.floor(ticket.createdAt / 1000)}:R> · **Status** ${status}`,
+  ];
+  if (options.websiteUrl) {
+    lines.push(`**Conversation** [continue on the website](${options.websiteUrl})`);
+  }
+
   const inner: Record<string, unknown>[] = [
     textDisplay(`## Ticket #${number} · ${ticket.categoryLabel}`),
-    textDisplay(
-      `**Opened by** <@${ticket.userId}>\n**Opened** <t:${Math.floor(ticket.createdAt / 1000)}:R> · **Status** ${status}`,
-    ),
+    textDisplay(lines.join("\n")),
     { type: COMPONENT.SEPARATOR, divider: true, spacing: 1 },
     textDisplay(
       (category?.welcome || category?.description || "Thanks for reaching out. A team member will be with you shortly.").slice(

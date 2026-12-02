@@ -1,7 +1,8 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { TicketRecord } from "./types";
+import type { TicketMessage, TicketRecord } from "./types";
+import { getMongoDb } from "./mongo";
 
 export type TicketStore = {
   readonly kind: "file" | "mongo";
@@ -12,6 +13,8 @@ export type TicketStore = {
   getTicket(id: string): Promise<TicketRecord | null>;
   listTickets(): Promise<TicketRecord[]>;
   findOpenForUser(guildId: string, userId: string): Promise<TicketRecord[]>;
+  addMessage(message: TicketMessage): Promise<void>;
+  listMessages(ticketId: string): Promise<TicketMessage[]>;
   setTranscript(id: string, html: string): Promise<void>;
   getTranscript(id: string): Promise<string | null>;
 };
@@ -27,6 +30,7 @@ function dataDir(): string {
 type FileData = {
   tickets: TicketRecord[];
   counters: Record<string, number>;
+  messages: TicketMessage[];
 };
 
 class FileStore implements TicketStore {
@@ -46,13 +50,14 @@ class FileStore implements TicketStore {
       return {
         tickets: Array.isArray(parsed.tickets) ? parsed.tickets : [],
         counters: parsed.counters && typeof parsed.counters === "object" ? parsed.counters : {},
+        messages: Array.isArray(parsed.messages) ? parsed.messages : [],
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        return { tickets: [], counters: {} };
+        return { tickets: [], counters: {}, messages: [] };
       }
       console.error("[store] Could not read tickets.json:", error);
-      return { tickets: [], counters: {} };
+      return { tickets: [], counters: {}, messages: [] };
     }
   }
 
@@ -158,6 +163,24 @@ class FileStore implements TicketStore {
       .map((ticket) => structuredClone(ticket));
   }
 
+  async addMessage(message: TicketMessage): Promise<void> {
+    await this.withLock(async () => {
+      const data = await this.readData();
+      data.messages = data.messages.filter((entry) => entry.id !== message.id);
+      data.messages.push({ ...message });
+      data.messages.sort((a, b) => a.createdAt - b.createdAt);
+      await this.writeData(data);
+    });
+  }
+
+  async listMessages(ticketId: string): Promise<TicketMessage[]> {
+    const data = await this.readData();
+    return data.messages
+      .filter((message) => message.ticketId === ticketId)
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map((message) => structuredClone(message));
+  }
+
   async setTranscript(id: string, html: string): Promise<void> {
     const target = path.join(this.dir, "transcripts", `${id}.html`);
     await fs.mkdir(path.dirname(target), { recursive: true });
@@ -180,25 +203,9 @@ class FileStore implements TicketStore {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 class MongoStore implements TicketStore {
   readonly kind = "mongo" as const;
-  private client: any = null;
-  private database: any = null;
-  private connecting: Promise<void> | null = null;
 
   private async db(): Promise<any> {
-    if (this.database) {
-      return this.database;
-    }
-    if (!this.connecting) {
-      this.connecting = (async () => {
-        const { MongoClient } = await import("mongodb");
-        const uri = process.env.MONGODB_URI as string;
-        this.client = new MongoClient(uri, { serverSelectionTimeoutMS: 10_000 });
-        await this.client.connect();
-        this.database = this.client.db(process.env.MONGODB_DB?.trim() || undefined);
-      })();
-    }
-    await this.connecting;
-    return this.database;
+    return getMongoDb();
   }
 
   async init(): Promise<void> {
@@ -207,6 +214,7 @@ class MongoStore implements TicketStore {
       db.collection("tickets").createIndex({ id: 1 }, { unique: true }),
       db.collection("tickets").createIndex({ guildId: 1, userId: 1, status: 1 }),
       db.collection("tickets").createIndex({ createdAt: -1 }),
+      db.collection("ticket_messages").createIndex({ ticketId: 1, createdAt: 1 }),
     ]);
   }
 
@@ -260,6 +268,24 @@ class MongoStore implements TicketStore {
         { projection: { _id: 0 } },
       )
       .toArray()) as TicketRecord[];
+  }
+
+  async addMessage(message: TicketMessage): Promise<void> {
+    const db = await this.db();
+    await db.collection("ticket_messages").replaceOne(
+      { _id: message.id },
+      { ...message },
+      { upsert: true },
+    );
+  }
+
+  async listMessages(ticketId: string): Promise<TicketMessage[]> {
+    const db = await this.db();
+    return (await db
+      .collection("ticket_messages")
+      .find({ ticketId }, { projection: { _id: 0 } })
+      .sort({ createdAt: 1 })
+      .toArray()) as TicketMessage[];
   }
 
   async setTranscript(id: string, html: string): Promise<void> {

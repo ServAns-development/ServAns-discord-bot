@@ -19,7 +19,11 @@ export async function POST(request: Request) {
   try {
     const config = body && "config" in body ? await writeConfig(body.config) : await readConfig();
     const result = await publishPanel(config);
-    return NextResponse.json({ ok: true, ...result });
+    const saved = await writeConfig({
+      ...config,
+      panel: { ...config.panel, messageId: result.messageId },
+    });
+    return NextResponse.json({ ok: true, ...result, config: saved });
   } catch (error) {
     if (error instanceof TicketError) {
       return jsonError(error.message, 400);

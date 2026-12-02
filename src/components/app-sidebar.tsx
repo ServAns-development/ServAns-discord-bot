@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   ExternalLink,
+  FileText,
   LayoutTemplate,
   LifeBuoy,
   LogOut,
@@ -60,13 +61,13 @@ export function AppSidebar({
   user,
   canEdit,
   canViewStats,
-  canUseTickets,
+  isStaff,
   storeKind,
 }: {
   user: ShellUser;
   canEdit: boolean;
   canViewStats: boolean;
-  canUseTickets: boolean;
+  isStaff: boolean;
   storeKind: string;
 }) {
   const pathname = usePathname();
@@ -83,8 +84,24 @@ export function AppSidebar({
         <p className="px-2.5 pb-1.5 text-[10px] font-medium uppercase tracking-wider text-ink-600">
           Workspace
         </p>
-        {canUseTickets && (
-          <NavLink href="/tickets" label="Tickets" icon={LifeBuoy} active={isActive("/tickets") && !pathname.startsWith("/tickets/stats")} />
+        {isStaff && (
+          <NavLink
+            href="/tickets"
+            label="Tickets"
+            icon={LifeBuoy}
+            active={isActive("/tickets") && !pathname.startsWith("/tickets/stats")}
+          />
+        )}
+        {!isStaff && (
+          <NavLink href="/tickets" label="My tickets" icon={LifeBuoy} active={isActive("/tickets")} />
+        )}
+        {isStaff && (
+          <NavLink
+            href="/transcripts"
+            label="Transcripts"
+            icon={FileText}
+            active={pathname.startsWith("/transcripts")}
+          />
         )}
         {canViewStats && (
           <NavLink href="/tickets/stats" label="Statistics" icon={BarChart3} active={pathname.startsWith("/tickets/stats")} />
@@ -104,7 +121,9 @@ export function AppSidebar({
             ? "Full access to tickets, statistics and the container editor."
             : canViewStats
               ? "Access to every ticket and team statistics."
-              : "Handle tickets from your Discord staff role."}
+              : isStaff
+                ? "Handle every ticket and reply from the website or Discord."
+                : "Open and follow your own support tickets from the website."}
         </p>
       </div>
 

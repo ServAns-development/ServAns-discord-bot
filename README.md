@@ -4,10 +4,10 @@ A private Discord ticket bot and staff dashboard for the ServAns community. It u
 **Components V2** containers for the ticket panel, so the panel is fully editable from the web
 dashboard — no code changes, no restart.
 
-- **Discord bot** (`bot/`) — ticket panel buttons, private channels, claim/close, transcripts.
-- **Dashboard** (`src/`) — Discord OAuth login, ticket inbox, statistics, container editor.
-- **Config** (`config.json`) — roles, ticket categories, channels, panel blocks and behaviour.
-- **Secrets** (`.env`) — bot token and OAuth client secret never touch the browser or config.
+- **Discord bot** (`bot/`) — ticket panel dropdown, private threads, website chat relay, welcome, transcripts.
+- **Dashboard** (`src/`) — Discord OAuth login, ticket inbox, website conversations, transcripts, statistics, container editor.
+- **Config** (MongoDB) — roles, ticket categories, panel and welcome containers, uploaded images and behaviour.
+- **Secrets** (`.env`) — bot token, OAuth client secret and `MONGODB_URI` never touch the browser.
 
 ---
 
@@ -15,14 +15,16 @@ dashboard — no code changes, no restart.
 
 | Area | What you get |
 | --- | --- |
-| Ticket panel | One Components V2 container, built from text, sections, separators, galleries and ticket buttons |
-| Tickets | Private channels, per-category staff/ping roles, open limit per user, claim, close |
-| Transcripts | Styled HTML transcripts stored and uploaded to a transcript channel, downloadable from the dashboard |
-| Dashboard | `/tickets` inbox with search, filters, categories and claim state |
-| Statistics | `/tickets/stats` for admins/CEOs: volume, response times, categories, most tickets handled |
-| Editor | `/editor` for admins/CEOs: live Discord-style preview, categories, roles, channels |
-| Access | Live role checks against Discord; admins/CEOs have everything, moderators handle tickets |
-| Storage | Local JSON store by default (safe for web + bot), optional MongoDB |
+| Ticket panel | One Components V2 container with text, sections, images and a category dropdown |
+| Tickets | Private Discord threads, per-category staff/ping roles, open limit, claim, close |
+| Website chat | Ticket owners and staff talk from the dashboard; the bot relays messages to Discord |
+| Transcripts | Saved when a ticket closes, uploaded to Discord and browsable in the dashboard |
+| Welcome | A Components V2 welcome container posted when a member joins |
+| Dashboard | `/tickets` inbox for staff and “My tickets” for members |
+| Statistics | `/tickets/stats` for admins/CEOs: volume, response times, categories, most handled |
+| Editor | `/editor` for admins/CEOs: panel channel, container blocks, image uploads, welcome, categories, roles |
+| Access | Live Discord role checks; admins/CEOs everything, moderators handle tickets, members see their own |
+| Storage | MongoDB for configuration, tickets, messages, transcripts and uploaded images |
 
 ---
 
@@ -53,11 +55,13 @@ Then open `http://localhost:3000`, sign in with Discord, and publish the panel f
    (or `https://your-domain/api/auth/discord/callback` in production).
 5. **OAuth2 → Scopes** — the dashboard only requests `identify`. Member roles are read with the
    bot token, so the bot must be in the server.
-6. **Bot → Privileged Gateway Intents** — none are required. The bot only uses the `Guilds`
-   intent.
+6. **Bot → Privileged Gateway Intents** — enable **Server Members Intent** (welcome container) and
+   **Message Content Intent** (mirror staff replies from ticket threads). The bot also uses the
+   `Guilds` and `Guild Messages` intents.
 7. Invite the bot with the `bot` and `applications.commands` scopes and these permissions:
-   Manage Channels, View Channels, Send Messages, Embed Links, Attach Files, Read Message History,
-   Manage Messages. Administrator also works and is the simplest option.
+   Manage Channels, View Channels, Send Messages, **Create Private Threads**,
+   **Send Messages in Threads**, Embed Links, Attach Files, Read Message History, Manage Messages.
+   Administrator also works and is the simplest option.
 
 ### 2. `.env`
 
@@ -67,22 +71,28 @@ SESSION_SECRET=<32+ random characters>
 DISCORD_TOKEN=...
 DISCORD_CLIENT_ID=...
 DISCORD_CLIENT_SECRET=...
+MONGODB_URI=mongodb+srv://user:password@cluster.mongodb.net
+MONGODB_DB=servans_tickets
 ```
 
 Generate a secret with `openssl rand -hex 32`. `SESSION_SECRET` signs login cookies.
 
-### 3. `config.json`
+The configuration, tickets, web conversation, transcripts and uploaded images all live in MongoDB.
+On the first start the values in `config.json` are imported once as a seed; after that MongoDB is
+the only source of truth and the dashboard writes to the database.
 
-Everything except the token and client secret lives here. You can edit it by hand or use the
-dashboard. Minimum setup:
+### 3. `config.json` (seed only)
+
+The committed `config.json` is imported into MongoDB the first time the app reads the config.
+After that, edit everything from the dashboard. Minimum values to have ready:
 
 ```jsonc
 {
   "guildId": "YOUR_SERVER_ID",
   "tickets": {
     "panelChannelId": "CHANNEL_ID",
+    "threadChannelId": "CHANNEL_ID",
     "transcriptChannelId": "CHANNEL_ID",
-    "defaultChannelCategoryId": "CATEGORY_ID",
     "categories": [ /* ... */ ]
   }
 }
@@ -94,9 +104,9 @@ IDs. The dashboard can also list the guild's channels and roles once `DISCORD_TO
 
 ### 4. Publish the panel
 
-Open `/editor`, adjust the container and categories, then press **Publish panel**. The bot posts
-the panel in the configured panel channel. Re-publishing posts a new message; delete the old one in
-Discord if you want to keep the channel tidy.
+Open `/editor`, choose the panel channel in **Container**, adjust the container and categories,
+then press **Publish panel**. The bot posts the panel in that channel. Publishing again edits the
+same message, so you do not create duplicates.
 
 ---
 
@@ -112,12 +122,15 @@ The role IDs you provided are already in `config.json`:
 | Ticket access | `1577027972211286036` (same by default) | Extra roles that may open `/tickets` |
 
 - `/editor` and the statistics page are **admin + CEO only**.
-- `/tickets` is available to admins, CEOs, moderators and every role in
-  `roles.ticketAccessRoleIds`.
+- Staff (admins, CEOs, moderators and every role in `roles.ticketAccessRoleIds`) see every ticket.
+- Any other signed-in server member sees **My tickets**: only the conversations they opened, and
+  can reply to them from the website.
+- Staff also get the **Transcripts** page listing every closed ticket.
 - Opening `/` redirects admins and CEOs to `/editor`; everyone else goes to `/tickets`.
 - Roles are refreshed from Discord on every request (30-second cache). Removing a role takes effect
   without signing out.
-- A signed-in user with no allowed role sees a clear “No dashboard access” page.
+- A signed-in user with no allowed role still reaches their own ticket conversations; staff tools
+  stay hidden.
 
 Change the four role lists under **Roles & access** in the editor or in `config.json`.
 
@@ -125,15 +138,18 @@ Change the four role lists under **Roles & access** in the editor or in `config.
 
 ## Tickets
 
-- Users click a category button on the panel. The bot checks their open-ticket limit, creates a
-  private channel in the category's Discord category and pings the configured roles.
-- Staff press **Claim ticket** or run `/claim` inside the channel. The claim is stored and shown on
+- Users pick a category from the panel **dropdown**. The bot checks their open-ticket limit and
+  creates a **private thread** in the configured thread channel.
+- The ticket opener is not added to the Discord thread. They continue the conversation on the
+  website at `/tickets`; the bot relays each website message into the thread.
+- Staff reply on the website or directly inside the thread. Thread replies are mirrored back to the
+  website conversation and the transcript.
+- Staff press **Claim ticket** or run `/claim` inside the thread. The claim is stored and shown on
   the ticket message and dashboard.
-- **Close ticket** / `/close` asks for confirmation. The bot captures the last 1,000 messages,
-  stores an HTML transcript, uploads it to the transcript channel (if configured) and deletes the
-  channel.
+- **Close ticket** / `/close` asks for confirmation. The bot saves an HTML transcript from the
+  website conversation, uploads it to the transcript channel (if configured) and deletes the thread.
 - `maxOpenPerUser` limits how many open tickets one user can have.
-- `allowUserClose` lets the ticket opener close their own ticket.
+- `allowUserClose` lets the ticket opener close their own ticket from the website.
 
 Slash commands (registered in `guildId`):
 
@@ -144,26 +160,39 @@ Slash commands (registered in `guildId`):
 | `/claim` | Ticket staff | Claim the current ticket |
 | `/close` | Ticket staff (or opener if allowed) | Close the current ticket |
 
+### Welcome container
+
+Enable **Welcome** in the editor, choose a channel and build the container. Placeholders:
+`{user}`, `{username}`, `{displayName}`, `{server}`, `{memberCount}`. The bot sends it when a member
+joins, so **Server Members Intent** must be enabled in the Discord developer portal.
+
+### Transcripts
+
+`/transcripts` lists every closed ticket with a saved transcript. Open one to read it in the
+dashboard or download the HTML. The opener can also download their own ticket transcript.
+
 ---
 
 ## Container editor
 
 `/editor` is a visual editor for Discord Components V2:
 
-- **Container** — accent colour and an ordered list of blocks:
+- **Container** — choose the channel the panel is sent to, the accent colour and an ordered list
+  of blocks:
   - **Text display** — markdown (`## heading`, `**bold**`, `` `code` ``).
-  - **Section** — text plus an optional thumbnail.
+  - **Section** — text plus an uploaded picture or image URL.
   - **Separator** — small/large spacing, optional divider line.
-  - **Media gallery** — up to 10 images with alt text.
-  - **Ticket buttons** — choose which categories appear, or leave empty to include all.
-- **Categories** — label, slug, emoji, button style, Discord channel category, ping roles, extra
-  staff roles and welcome text.
-- **General** — guild ID, panel channel, transcript channel, default category, channel name
-  template, open-ticket limit, user-close setting.
+  - **Media gallery** — up to 10 uploaded pictures or image URLs with alt text.
+  - **Ticket dropdown** — choose which categories appear, or leave empty to include all.
+- **Welcome** — enable the join message, choose its channel, accent and blocks.
+- **Categories** — label, slug, emoji, thread channel, ping roles, extra staff roles and welcome text.
+- **General** — guild ID, transcript channel, default thread channel, channel name template,
+  open-ticket limit, user-close setting.
 - **Roles & access** — the four role lists.
 
-The live preview mirrors Discord's Components V2 layout. Press **Save** (`Ctrl/Cmd + S`) to write
-`config.json`, or **Publish panel** to save and post a new panel message.
+Images are uploaded from the editor and stored in MongoDB, so they work on Vercel and stay available
+to Discord. The live preview mirrors Discord's Components V2 layout. Press **Save** (`Ctrl/Cmd + S`)
+to store the configuration in MongoDB, or **Publish panel** to save and send/edit the panel message.
 
 Discord limits a message to 40 total components; keep the block/category count sensible.
 
@@ -171,12 +200,13 @@ Discord limits a message to 40 total components; keep the block/category count s
 
 ## Storage
 
-By default tickets are stored in `data/tickets.json` with HTML transcripts in
-`data/transcripts/`. A small lock file makes this safe for the dashboard and bot running as
-separate processes. Back up the `data/` folder.
+MongoDB stores everything: configuration, tickets, counters, website messages, transcripts and
+uploaded container images. Collections used: `config`, `tickets`, `counters`, `ticket_messages`,
+`transcripts` and `uploads`.
 
-For multi-instance deployments, set `MONGODB_URI` (and optionally `MONGODB_DB`) and both processes
-will use MongoDB collections `tickets`, `counters` and `transcripts` instead.
+If `MONGODB_URI` is empty (local development only), the app falls back to `config.json` and a local
+JSON store in `data/` with HTML transcripts and uploaded files. Production and Vercel deployments
+must use MongoDB.
 
 ---
 
@@ -208,12 +238,12 @@ The dashboard runs on Vercel as a standard Next.js app; `vercel.json` is include
 3. Add `https://<your-project>.vercel.app/api/auth/discord/callback` to the Discord OAuth
    redirects, and set `APP_URL` to the same origin.
 4. The Discord gateway bot **cannot** run on Vercel serverless functions. Host `npm run bot` on a
-   VPS, Railway, Fly.io or Docker, using the same `MONGODB_URI` so both processes share tickets.
-5. Vercel functions have a read-only, ephemeral filesystem. Use MongoDB for storage — the local
-   JSON store only works on a writable host such as Docker or a VPS.
-6. `config.json` is read-only in the deployment, so dashboard **Save** / **Publish** cannot write
-   it there. Edit `config.json` in the repo and redeploy (or run the dashboard on Docker/VPS) when
-   you need to change the panel or categories.
+   VPS, Railway, Fly.io or Docker, using the same `MONGODB_URI` so both processes share config,
+   tickets and messages.
+5. Vercel functions have a read-only, ephemeral filesystem, so MongoDB is required. It also backs
+   the editor, image uploads, ticket conversations and transcripts.
+6. The first request imports `config.json` into MongoDB once. After that, edit the panel, welcome
+   container, categories and roles from the dashboard.
 
 ---
 
@@ -245,21 +275,23 @@ The dashboard runs on Vercel as a standard Next.js app; `vercel.json` is include
 ## Project layout
 
 ```
-bot/index.ts              Discord gateway, buttons, slash commands
-shared/types.ts           Config, ticket and stats types
-shared/config.ts          config.json read/write + normalisation
+bot/index.ts              Discord gateway, dropdown, buttons, welcome, chat mirroring
+shared/types.ts           Config, ticket, message and stats types
+shared/config.ts          MongoDB configuration read/write (config.json seed fallback)
+shared/mongo.ts           Shared MongoClient
 shared/access.ts          Role → access rules
-shared/store.ts           Local JSON store (with cross-process lock) or MongoDB
+shared/store.ts           MongoDB ticket + message store (local JSON fallback)
+shared/uploads.ts         Image uploads in MongoDB (file fallback)
 shared/discord.ts         REST client used by the bot and dashboard
-shared/panel.ts           Components V2 panel + ticket message renderer
-shared/tickets.ts         Open, claim, close, transcripts, publish panel
+shared/panel.ts           Components V2 panel, welcome and ticket renderers
+shared/tickets.ts         Open, claim, close, web messages, transcripts, publish panel
 shared/stats.ts           Statistics and “most tickets handled”
 shared/transcript.ts      Styled HTML transcripts
-src/app/                  Dashboard routes (/tickets, /editor, OAuth, APIs)
-src/components/editor/    Container, category and role editors
-config.json               Everything configurable (roles, categories, panel)
+src/app/                  Dashboard routes (/tickets, /transcripts, /editor, OAuth, APIs)
+src/components/editor/    Container, welcome, category and role editors
+config.json               Seed values, imported into MongoDB on first read
 .env                      Secrets (not committed)
-data/                     Ticket store + transcripts (not committed)
+data/                     Local fallback store (not committed)
 ```
 
 ---
@@ -275,10 +307,17 @@ data/                     Ticket store + transcripts (not committed)
 server. You can still paste channel and role IDs manually.
 
 **Publishing fails with 403.** Give the bot View Channel, Send Messages and Embed Links in the
-panel channel. For ticket creation it also needs Manage Channels.
+panel channel. For tickets it also needs Create Private Threads and Send Messages in Threads.
 
-**Ticket channel creation is denied.** The bot needs Manage Channels. If the ticket category has
-permission overwrites, make sure the bot's role can manage channels there.
+**Ticket thread creation is denied.** Choose a text channel in **General → Default thread channel**
+and make sure the bot can create private threads there. If the server cannot use private threads,
+the bot falls back to a public thread and logs a warning.
+
+**Welcome never appears / the bot crashes on start.** Enable **Server Members Intent** and
+**Message Content Intent** under Bot → Privileged Gateway Intents in the Discord developer portal.
+
+**Image uploads fail.** Set `MONGODB_URI`. Uploads are stored in MongoDB because Vercel and other
+serverless hosts have a read-only filesystem.
 
 **I changed roles but access did not change.** Role checks are cached for 30 seconds. Reload after
 that, or sign out and back in.

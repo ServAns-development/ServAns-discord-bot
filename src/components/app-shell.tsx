@@ -23,7 +23,7 @@ export function AppShell({
         user={shellUser}
         canEdit={user.access.canEdit}
         canViewStats={user.access.canViewStats}
-        canUseTickets={user.access.canUseTickets}
+        isStaff={user.access.canUseTickets}
         storeKind={storeKindLabel()}
       />
       <div className="min-w-0">

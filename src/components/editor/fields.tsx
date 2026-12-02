@@ -1,6 +1,7 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { useState } from "react";
+import { Loader2, Plus, Upload, X } from "lucide-react";
 
 export type ChannelOption = {
   id: string;
@@ -90,6 +91,92 @@ export function ChannelSelect({
         </option>
       ))}
     </select>
+  );
+}
+
+/**
+ * Image URL field with an upload button. Uploaded files are stored in
+ * MongoDB (or DATA_DIR without Mongo) and served from /api/uploads/:id.
+ */
+export function ImageInput({
+  value,
+  onChange,
+  placeholder = "https://…/image.png",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function upload(file: File) {
+    setUploading(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/uploads", { method: "POST", body: form });
+      const data = (await response.json().catch(() => ({}))) as { url?: string; error?: string };
+      if (!response.ok || !data.url) {
+        setError(data.error ?? "Could not upload the image.");
+        return;
+      }
+      onChange(data.url);
+    } catch {
+      setError("Could not upload the image.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-2">
+        <input
+          className="input h-9"
+          value={value}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <label className="btn-secondary h-9 shrink-0 cursor-pointer px-3 text-xs">
+          {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+          Upload
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            className="sr-only"
+            disabled={uploading}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) {
+                void upload(file);
+              }
+              event.target.value = "";
+            }}
+          />
+        </label>
+        {value && (
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded text-ink-500 hover:bg-red-500/10 hover:text-red-300"
+            aria-label="Clear image"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+      {value && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={value}
+          alt=""
+          className="h-20 w-full rounded-md border border-white/10 bg-ink-900 object-cover"
+        />
+      )}
+      {error && <p className="text-[10px] text-red-300">{error}</p>}
+    </div>
   );
 }
 

@@ -178,6 +178,66 @@ export async function createGuildChannel(
   });
 }
 
+export type ThreadChannel = {
+  id: string;
+  name: string;
+  parent_id?: string | null;
+  type: number;
+};
+
+/** Creates a thread in a text or forum channel. */
+export async function createThread(
+  parentChannelId: string,
+  payload: Record<string, unknown>,
+): Promise<ThreadChannel> {
+  return discordRequest<ThreadChannel>(`/channels/${parentChannelId}/threads`, {
+    method: "POST",
+    body: payload,
+    reason: "ServAns ticket opened",
+  });
+}
+
+/**
+ * Lists guild members (paginated). Requires the Server Members privileged
+ * intent. Used to add ticket staff to private threads, which are otherwise
+ * only visible to their members.
+ */
+export async function listGuildMembers(
+  guildId: string,
+  max = 1000,
+): Promise<DiscordMember[]> {
+  const members: DiscordMember[] = [];
+  let after = "";
+  while (members.length < max) {
+    const query = new URLSearchParams({ limit: "1000" });
+    if (after) {
+      query.set("after", after);
+    }
+    const batch = await discordRequest<DiscordMember[]>(
+      `/guilds/${guildId}/members?${query.toString()}`,
+    );
+    if (batch.length === 0) {
+      break;
+    }
+    members.push(...batch);
+    after = batch[batch.length - 1]?.user.id ?? "";
+    if (batch.length < 1000 || !after) {
+      break;
+    }
+  }
+  return members;
+}
+
+/** Adds a user to a private thread so they can see and reply to it. */
+export async function addThreadMember(threadId: string, userId: string): Promise<void> {
+  await discordRequest(`/channels/${threadId}/thread-members/${userId}`, { method: "PUT" });
+}
+
+/** Removes a user from a thread. */
+export async function removeThreadMember(threadId: string, userId: string): Promise<void> {
+  await discordRequest(`/channels/${threadId}/thread-members/${userId}`, { method: "DELETE" });
+}
+
 export async function deleteChannel(channelId: string, reason?: string): Promise<void> {
   await discordRequest(`/channels/${channelId}`, {
     method: "DELETE",

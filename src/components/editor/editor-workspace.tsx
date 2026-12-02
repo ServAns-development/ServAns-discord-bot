@@ -8,6 +8,7 @@ import {
   LayoutTemplate,
   ListChecks,
   Loader2,
+  PartyPopper,
   Save,
   Send,
   Settings2,
@@ -18,11 +19,13 @@ import type { BotConfig } from "@shared/types";
 import { ChannelSelect, Field, RolePicker, Toggle, type ChannelOption, type RoleOption } from "./fields";
 import { PanelEditor } from "./panel-editor";
 import { CategoriesEditor } from "./categories-editor";
+import { WelcomeEditor } from "./welcome-editor";
 
-type Tab = "container" | "categories" | "general" | "roles";
+type Tab = "container" | "welcome" | "categories" | "general" | "roles";
 
 const TABS: { id: Tab; label: string; icon: typeof LayoutTemplate }[] = [
   { id: "container", label: "Container", icon: LayoutTemplate },
+  { id: "welcome", label: "Welcome", icon: PartyPopper },
   { id: "categories", label: "Categories", icon: ListChecks },
   { id: "general", label: "General", icon: Settings2 },
   { id: "roles", label: "Roles & access", icon: ShieldCheck },
@@ -66,13 +69,13 @@ export function EditorWorkspace({
         config?: BotConfig;
       };
       if (!response.ok || !data.config) {
-        setNotice({ tone: "error", text: data.error ?? "Could not save config.json." });
+        setNotice({ tone: "error", text: data.error ?? "Could not save the configuration." });
         return null;
       }
       setConfig(data.config);
       setSaved(JSON.stringify(data.config));
       if (showNotice) {
-        setNotice({ tone: "ok", text: "Saved to config.json." });
+        setNotice({ tone: "ok", text: "Saved to MongoDB." });
       }
       return data.config;
     } catch {
@@ -91,13 +94,30 @@ export function EditorWorkspace({
     }
     setPublishing(true);
     try {
-      const response = await fetch("/api/panel/publish", { method: "POST" });
-      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      const response = await fetch("/api/panel/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        config?: BotConfig;
+        edited?: boolean;
+      };
       if (!response.ok) {
         setNotice({ tone: "error", text: data.error ?? "Could not publish the panel." });
         return;
       }
-      setNotice({ tone: "ok", text: "Panel published to Discord and config saved." });
+      if (data.config) {
+        setConfig(data.config);
+        setSaved(JSON.stringify(data.config));
+      }
+      setNotice({
+        tone: "ok",
+        text: data.edited
+          ? "Panel updated in Discord and configuration saved."
+          : "Panel sent to Discord and configuration saved.",
+      });
     } catch {
       setNotice({ tone: "error", text: "Could not reach the dashboard. Try again." });
     } finally {
@@ -134,8 +154,8 @@ export function EditorWorkspace({
             )}
           </div>
           <p className="mt-1 max-w-2xl text-sm text-ink-400">
-            Design the Components V2 ticket panel, ticket categories, roles and behaviour. Everything
-            is stored in <code className="kbd">config.json</code>.
+            Design the ticket panel, welcome container, dropdown categories, roles and behaviour.
+            Everything is stored in <code className="kbd">MongoDB</code>.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -216,7 +236,13 @@ export function EditorWorkspace({
         )}
       </div>
 
-      {tab === "container" && <PanelEditor config={config} onChange={setConfig} />}
+      {tab === "container" && (
+        <PanelEditor config={config} onChange={setConfig} channels={channels} />
+      )}
+
+      {tab === "welcome" && (
+        <WelcomeEditor config={config} onChange={setConfig} channels={channels} />
+      )}
 
       {tab === "categories" && (
         <CategoriesEditor config={config} onChange={setConfig} channels={channels} roles={roles} />
@@ -248,23 +274,6 @@ export function EditorWorkspace({
                 />
               </Field>
               <Field
-                label="Panel channel"
-                hint="Where “Publish panel” posts the ticket message."
-              >
-                <ChannelSelect
-                  value={config.tickets.panelChannelId}
-                  onChange={(value) =>
-                    setConfig({
-                      ...config,
-                      tickets: { ...config.tickets, panelChannelId: value },
-                    })
-                  }
-                  channels={channels}
-                  type={0}
-                  noneLabel="Choose a channel"
-                />
-              </Field>
-              <Field
                 label="Transcript channel"
                 hint="Closed tickets upload their HTML transcript here. Optional."
               >
@@ -282,20 +291,20 @@ export function EditorWorkspace({
                 />
               </Field>
               <Field
-                label="Default channel category"
-                hint="Fallback for ticket categories without their own Discord category."
+                label="Default thread channel"
+                hint="Fallback parent channel for private ticket threads."
               >
                 <ChannelSelect
-                  value={config.tickets.defaultChannelCategoryId}
+                  value={config.tickets.threadChannelId}
                   onChange={(value) =>
                     setConfig({
                       ...config,
-                      tickets: { ...config.tickets, defaultChannelCategoryId: value },
+                      tickets: { ...config.tickets, threadChannelId: value },
                     })
                   }
                   channels={channels}
-                  type={4}
-                  noneLabel="Create at the top of the server"
+                  type={0}
+                  noneLabel="Choose a channel"
                 />
               </Field>
               <Field
@@ -359,14 +368,14 @@ export function EditorWorkspace({
                 <p><span className="text-ink-400">DISCORD_TOKEN</span> · bot token</p>
                 <p><span className="text-ink-400">DISCORD_CLIENT_ID</span> · OAuth client</p>
                 <p><span className="text-ink-400">DISCORD_CLIENT_SECRET</span> · OAuth secret</p>
+                <p><span className="text-ink-400">MONGODB_URI</span> · configuration, tickets, uploads</p>
               </div>
             </div>
             <div className="card p-4">
               <p className="text-sm font-medium text-white">Publishing</p>
               <p className="mt-1 text-xs leading-5 text-ink-500">
-                Save writes <code className="kbd">config.json</code>. Publish saves and then posts a
-                fresh panel message in the panel channel. Existing panel messages are left untouched —
-                delete the old one in Discord if you republish.
+                Save stores the configuration in MongoDB. Publish saves and then sends the container
+                to the selected panel channel. Publishing again edits the same message.
               </p>
             </div>
             {guildName && (

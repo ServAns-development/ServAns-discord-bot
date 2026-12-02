@@ -4,7 +4,6 @@ import {
   Events,
   GatewayIntentBits,
   MessageFlags,
-  PermissionFlagsBits,
   REST,
   Routes,
   SlashCommandBuilder,
@@ -13,16 +12,23 @@ import {
   type Interaction,
   type TextChannel,
 } from "discord.js";
-import { readConfig } from "../shared/config";
+import { readConfig, writeConfig } from "../shared/config";
 import { accessForRoles } from "../shared/access";
-import { botToken, getGuildMember } from "../shared/discord";
+import { botToken } from "../shared/discord";
 import {
-  MESSAGE_FLAG_COMPONENTS_V2,
   renderNotice,
-  renderPanelComponents,
+  renderWelcomeComponents,
 } from "../shared/panel";
-import { claimTicket, closeTicket, createTicket, TicketError } from "../shared/tickets";
-import { getStore } from "../shared/store";
+import {
+  claimTicket,
+  closeTicket,
+  createTicket,
+  publishPanel,
+  recordTicketMessage,
+  ticketWebsiteUrl,
+  TicketError,
+} from "../shared/tickets";
+import { getStore, newTicketId } from "../shared/store";
 import { computeStats, formatDuration } from "../shared/stats";
 import type { BotConfig, TicketCategory } from "../shared/types";
 
@@ -94,7 +100,9 @@ async function handleOpenTicket(interaction: any, categoryId: string): Promise<v
       flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
       components: renderNotice(
         "Ticket opened",
-        `Your private channel is ready: <#${ticket.channelId}>\nA member of the team will be with you shortly.`,
+        `Your ticket has been opened. Continue the conversation with the team on the website: ${
+          ticketWebsiteUrl(ticket.id) ?? "/tickets"
+        }`,
         "#3ba55d",
       ) as never,
       allowedMentions: { parse: [] },
@@ -170,7 +178,7 @@ async function handleClosePrompt(interaction: any, ticketId: string): Promise<vo
     components: [
       ...renderNotice(
         "Close this ticket?",
-        "A transcript will be saved and the channel will be deleted. This cannot be undone.",
+        "A transcript will be saved and the private thread will be deleted. This cannot be undone.",
         "#ed4245",
       ),
       {
@@ -249,15 +257,19 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
       return;
     }
     try {
-      const message = await target.send({
-        flags: MessageFlags.IsComponentsV2,
-        components: renderPanelComponents(config) as never,
-        allowedMentions: { parse: [] },
+      const withChannel = {
+        ...config,
+        tickets: { ...config.tickets, panelChannelId: target.id },
+      };
+      const result = await publishPanel(withChannel);
+      await writeConfig({
+        ...withChannel,
+        panel: { ...withChannel.panel, messageId: result.messageId },
       });
       await ephemeralNotice(
         interaction,
-        "Panel published",
-        `The ticket panel was posted in <#${target.id}> ([jump to message](${message.url})).`,
+        result.edited ? "Panel updated" : "Panel published",
+        `The ticket panel is live in <#${target.id}>.`,
         "#3ba55d",
       );
     } catch (error) {
@@ -321,7 +333,7 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
     }
     const ticket = await currentTicket(interaction.channelId);
     if (!ticket) {
-      await ephemeralNotice(interaction, "Not a ticket", "This command only works inside a ticket channel.", "#ed4245");
+      await ephemeralNotice(interaction, "Not a ticket", "This command only works inside a ticket thread.", "#ed4245");
       return;
     }
     if (interaction.commandName === "claim") {
@@ -347,7 +359,14 @@ async function main(): Promise<void> {
   await getStore().init();
 
   const client = new Client({
-    intents: [GatewayIntentBits.Guilds],
+    // GuildMembers powers the welcome container; MessageContent lets the bot
+    // mirror staff replies from ticket threads back to the website.
+    intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildMembers,
+      GatewayIntentBits.GuildMessages,
+      GatewayIntentBits.MessageContent,
+    ],
   });
 
   const commands = [
@@ -358,8 +377,8 @@ async function main(): Promise<void> {
         option.setName("channel").setDescription("Where to post the panel (defaults to this channel)"),
       ),
     new SlashCommandBuilder().setName("stats").setDescription("Show ticket statistics"),
-    new SlashCommandBuilder().setName("claim").setDescription("Claim the ticket in this channel"),
-    new SlashCommandBuilder().setName("close").setDescription("Close the ticket in this channel"),
+    new SlashCommandBuilder().setName("claim").setDescription("Claim the ticket in this thread"),
+    new SlashCommandBuilder().setName("close").setDescription("Close the ticket in this thread"),
   ].map((command) => command.toJSON());
 
   client.once(Events.ClientReady, async (readyClient) => {
@@ -383,6 +402,15 @@ async function main(): Promise<void> {
     try {
       if (interaction.isChatInputCommand()) {
         await handleCommand(interaction);
+        return;
+      }
+      if (interaction.isStringSelectMenu()) {
+        if (interaction.customId === "ticket_open") {
+          const value = interaction.values[0];
+          if (value) {
+            await handleOpenTicket(interaction, value);
+          }
+        }
         return;
       }
       if (!interaction.isButton()) {
@@ -419,6 +447,71 @@ async function main(): Promise<void> {
       } catch {
         // The interaction may have expired; nothing else to do.
       }
+    }
+  });
+
+  client.on(Events.GuildMemberAdd, async (member) => {
+    try {
+      const config = await readConfig();
+      if (!config.welcome.enabled || !config.welcome.channelId) {
+        return;
+      }
+      const channel = await client.channels.fetch(config.welcome.channelId).catch(() => null);
+      if (!channel || !channel.isTextBased() || !("send" in channel)) {
+        console.error("[bot] Welcome channel is not a sendable text channel.");
+        return;
+      }
+      await channel.send({
+        flags: MessageFlags.IsComponentsV2,
+        components: renderWelcomeComponents(config, {
+          id: member.id,
+          username: member.user.username,
+          displayName: member.displayName || member.user.globalName || member.user.username,
+          memberCount: member.guild.memberCount,
+        }) as never,
+        allowedMentions: { parse: [], users: [member.id] },
+      });
+    } catch (error) {
+      console.error("[bot] Could not send the welcome container:", error);
+    }
+  });
+
+  client.on(Events.MessageCreate, async (message) => {
+    if (!message.inGuild() || message.author.bot) {
+      return;
+    }
+    try {
+      const ticket = (await getStore().listTickets()).find(
+        (entry) => entry.channelId === message.channelId && entry.status === "open",
+      );
+      if (!ticket) {
+        return;
+      }
+      const content = message.content?.trim() ?? "";
+      if (!content && message.attachments.size === 0) {
+        return;
+      }
+      await recordTicketMessage(ticket, {
+        id: newTicketId(),
+        authorId: message.author.id,
+        authorName:
+          message.member?.displayName ||
+          message.author.globalName ||
+          message.author.username,
+        authorAvatar: message.author.avatar,
+        staff: message.author.id !== ticket.userId,
+        bot: false,
+        content,
+        attachments: Array.from(message.attachments.values()).map((attachment) => ({
+          url: attachment.url,
+          name: attachment.name,
+          contentType: attachment.contentType ?? null,
+        })),
+        createdAt: message.createdTimestamp,
+        source: "discord",
+      });
+    } catch (error) {
+      console.error("[bot] Could not mirror a thread message:", error);
     }
   });
 

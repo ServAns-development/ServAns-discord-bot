@@ -17,8 +17,9 @@ import { formatDuration } from "@shared/stats";
 import { AppShell } from "@/components/app-shell";
 import { StatusBadge } from "@/components/ui";
 import { TicketActions } from "@/components/ticket-actions";
+import { TicketChat } from "@/components/ticket-chat";
 import { formatDate, ticketNumber } from "@/lib/format";
-import { requireTickets } from "@/lib/session";
+import { requireSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -43,17 +44,24 @@ function DetailRow({
 }
 
 export default async function TicketDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireTickets();
+  const user = await requireSession();
   const { id } = await params;
   const store = getStore();
   const ticket = await store.getTicket(id);
   if (!ticket) {
     notFound();
   }
+  const staff = user.access.canUseTickets;
+  const owner = ticket.userId === user.id;
+  if (!staff && !owner) {
+    notFound();
+  }
+
   const config = await readConfig();
   const transcript = ticket.hasTranscript ? await store.getTranscript(ticket.id) : null;
-  const channelUrl =
-    ticket.status === "open" && config.guildId
+  const messages = await store.listMessages(ticket.id);
+  const threadUrl =
+    ticket.status === "open" && config.guildId && staff
       ? `https://discord.com/channels/${config.guildId}/${ticket.channelId}`
       : null;
 
@@ -65,7 +73,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
             href="/tickets"
             className="inline-flex items-center gap-1.5 text-xs text-ink-400 transition-colors hover:text-white"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> All tickets
+            <ArrowLeft className="h-3.5 w-3.5" /> {staff ? "All tickets" : "My tickets"}
           </Link>
           <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -81,36 +89,28 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 <span className="font-mono text-xs">{ticket.userId}</span>
               </p>
             </div>
-            <TicketActions
-              ticketId={ticket.id}
-              status={ticket.status}
-              claimedBy={ticket.claimedBy}
-              currentUserId={user.id}
-            />
+            {ticket.status === "open" && (staff || config.tickets.allowUserClose) && (
+              <TicketActions
+                ticketId={ticket.id}
+                status={ticket.status}
+                claimedBy={ticket.claimedBy}
+                currentUserId={user.id}
+                canClaim={staff}
+                canClose={staff || config.tickets.allowUserClose}
+              />
+            )}
           </div>
         </div>
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="space-y-4">
             {ticket.status === "open" ? (
-              <div className="card p-8 text-center">
-                <MessageSquare className="mx-auto h-6 w-6 text-ink-500" />
-                <h2 className="mt-3 text-sm font-medium text-white">This ticket is still open</h2>
-                <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-ink-500">
-                  Messages stay in Discord. Claim the ticket to let the team know you are handling
-                  it, or close it to save the transcript here.
-                </p>
-                {channelUrl && (
-                  <a
-                    href={channelUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn-secondary mt-5"
-                  >
-                    <ExternalLink className="h-4 w-4" /> Open Discord channel
-                  </a>
-                )}
-              </div>
+              <TicketChat
+                ticketId={ticket.id}
+                messages={messages}
+                canPost={staff || owner}
+                closed={false}
+              />
             ) : transcript ? (
               <div className="card overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
@@ -135,14 +135,12 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 />
               </div>
             ) : (
-              <div className="card p-8 text-center">
-                <Lock className="mx-auto h-6 w-6 text-ink-500" />
-                <h2 className="mt-3 text-sm font-medium text-white">Ticket closed</h2>
-                <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-ink-500">
-                  No transcript was saved for this ticket. Transcripts are created from now on when
-                  a ticket closes.
-                </p>
-              </div>
+              <TicketChat
+                ticketId={ticket.id}
+                messages={messages}
+                canPost={false}
+                closed
+              />
             )}
           </div>
 
@@ -178,12 +176,23 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 )}
               </DetailRow>
               <DetailRow icon={MessageSquare} label="Messages">
-                {ticket.messageCount > 0 ? ticket.messageCount : "Captured on close"}
+                {ticket.messageCount > 0 ? ticket.messageCount : "None yet"}
               </DetailRow>
-              <DetailRow icon={Hash} label="Channel">
+              <DetailRow icon={Hash} label="Thread">
                 <span className="font-mono text-[10px] text-ink-400">{ticket.channelId}</span>
               </DetailRow>
             </div>
+
+            {threadUrl && (
+              <a
+                href={threadUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-secondary w-full justify-center"
+              >
+                <ExternalLink className="h-4 w-4" /> Open Discord thread
+              </a>
+            )}
 
             <div className="card p-4">
               <p className="text-xs font-medium text-white">Ticket category</p>

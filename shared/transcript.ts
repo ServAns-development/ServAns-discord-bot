@@ -1,5 +1,5 @@
-import type { BotConfig, TicketRecord } from "./types";
-import { avatarUrl, type DiscordMessage } from "./discord";
+import type { BotConfig, TicketMessage, TicketRecord } from "./types";
+import { avatarUrl } from "./discord";
 
 function escapeHtml(value: string): string {
   return value
@@ -18,26 +18,32 @@ function formatDate(timestamp: number): string {
   }) + " UTC";
 }
 
-function messageHtml(message: DiscordMessage): string {
-  const name = message.author.global_name || message.author.username;
+function messageHtml(message: TicketMessage): string {
   const attachments = message.attachments
     .map(
       (attachment) =>
         `<a class="attachment" href="${escapeHtml(attachment.url)}" target="_blank" rel="noreferrer">📎 ${escapeHtml(
-          attachment.filename,
+          attachment.name,
         )}</a>`,
     )
     .join("");
   const content = message.content ? `<div class="content">${escapeHtml(message.content)}</div>` : "";
+  const badges = [
+    message.staff ? '<span class="staff">STAFF</span>' : "",
+    message.bot ? '<span class="bot">BOT</span>' : "",
+    message.source === "web" ? '<span class="web">WEBSITE</span>' : "",
+  ]
+    .filter(Boolean)
+    .join("");
   return `<article class="message">
     <img class="avatar" src="${escapeHtml(
-      avatarUrl(message.author.id, message.author.avatar, 64),
+      avatarUrl(message.authorId, message.authorAvatar, 64),
     )}" alt="" />
     <div class="body">
       <div class="meta">
-        <span class="author">${escapeHtml(name)}</span>
-        ${message.author.bot ? '<span class="bot">BOT</span>' : ""}
-        <time>${escapeHtml(formatDate(new Date(message.timestamp).getTime()))}</time>
+        <span class="author">${escapeHtml(message.authorName)}</span>
+        ${badges}
+        <time>${escapeHtml(formatDate(message.createdAt))}</time>
       </div>
       ${content}
       ${attachments}
@@ -48,12 +54,12 @@ function messageHtml(message: DiscordMessage): string {
 export function buildTranscriptHtml(
   config: BotConfig,
   ticket: TicketRecord,
-  messages: DiscordMessage[],
+  messages: TicketMessage[],
 ): string {
   const number = String(ticket.number).padStart(4, "0");
   const ordered = messages
     .slice()
-    .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+    .sort((a, b) => a.createdAt - b.createdAt);
   const rows = ordered.map(messageHtml).join("\n");
 
   return `<!doctype html>
@@ -89,6 +95,8 @@ export function buildTranscriptHtml(
   .meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .author { font-weight: 600; font-size: 14px; color: #fff; }
   .bot { font-size: 9px; font-weight: 700; background: #3291ff; color: #001428; padding: 1px 5px; border-radius: 4px; }
+  .staff { font-size: 9px; font-weight: 700; background: #23a55a; color: #00140a; padding: 1px 5px; border-radius: 4px; }
+  .web { font-size: 9px; font-weight: 700; background: #f0b232; color: #1f1500; padding: 1px 5px; border-radius: 4px; }
   time { font-size: 11px; color: #71717a; }
   .content { margin-top: 4px; font-size: 14px; line-height: 1.65; color: #d4d4d8; white-space: pre-wrap; overflow-wrap: anywhere; }
   .attachment { display: inline-block; margin-top: 6px; margin-right: 10px; color: #3291ff; font-size: 12px; }

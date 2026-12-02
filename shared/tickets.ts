@@ -1,14 +1,18 @@
-import { everyStaffRoleIds } from "./access";
-import type { BotConfig, TicketCategory, TicketRecord } from "./types";
+import type {
+  BotConfig,
+  TicketCategory,
+  TicketMessage,
+  TicketRecord,
+} from "./types";
 import { getStore, newTicketId } from "./store";
 import {
-  createGuildChannel,
+  addThreadMember,
+  createThread,
   deleteChannel,
   DiscordApiError,
   editChannelMessage,
   getChannelMessages,
-  permissionBits,
-  PERMISSIONS,
+  listGuildMembers,
   sendChannelMessage,
   sendTranscriptFile,
 } from "./discord";
@@ -60,41 +64,64 @@ export function ticketChannelName(config: BotConfig, number: number, input: Crea
   return sanitizeChannelName(rendered);
 }
 
-function buildPermissionOverwrites(config: BotConfig, category: TicketCategory, userId: string) {
-  const memberAllow = permissionBits(
-    PERMISSIONS.VIEW_CHANNEL,
-    PERMISSIONS.SEND_MESSAGES,
-    PERMISSIONS.READ_MESSAGE_HISTORY,
-    PERMISSIONS.ATTACH_FILES,
-    PERMISSIONS.EMBED_LINKS,
-  );
-  const staffAllow = permissionBits(
-    PERMISSIONS.VIEW_CHANNEL,
-    PERMISSIONS.SEND_MESSAGES,
-    PERMISSIONS.READ_MESSAGE_HISTORY,
-    PERMISSIONS.ATTACH_FILES,
-    PERMISSIONS.EMBED_LINKS,
-    PERMISSIONS.MANAGE_MESSAGES,
-  );
-  const overwrites: Record<string, unknown>[] = [
-    {
-      id: config.guildId,
-      type: 0,
-      allow: "0",
-      deny: permissionBits(PERMISSIONS.VIEW_CHANNEL),
-    },
-    {
-      id: userId,
-      type: 1,
-      allow: memberAllow,
-      deny: "0",
-    },
-  ];
+export function ticketWebsiteUrl(ticketId: string): string | null {
+  const base = process.env.APP_URL?.trim().replace(/\/+$/, "");
+  return base ? `${base}/tickets/${ticketId}` : null;
+}
 
-  for (const roleId of new Set([...everyStaffRoleIds(config), ...category.staffRoleIds])) {
-    overwrites.push({ id: roleId, type: 0, allow: staffAllow, deny: "0" });
+/**
+ * Tickets live in private threads. The person who opened the ticket is not
+ * added to the thread: they talk to the team from the website, and the bot
+ * relays messages between the two sides. Staff are added separately because a
+ * private thread is only visible to its members.
+ */
+async function createPrivateThread(
+  parentId: string,
+  name: string,
+): Promise<{ id: string; private: boolean }> {
+  try {
+    const thread = await createThread(parentId, {
+      name,
+      type: 12,
+      invitable: false,
+      auto_archive_duration: 10080,
+    });
+    return { id: thread.id, private: true };
+  } catch (error) {
+    // Some servers cannot use private threads (boost level or channel
+    // settings). Fall back to a regular thread so tickets still work.
+    if (error instanceof DiscordApiError && (error.status === 400 || error.status === 403)) {
+      console.warn("[tickets] Private threads unavailable, creating a public thread instead:", error.body);
+      const thread = await createThread(parentId, {
+        name,
+        type: 11,
+        auto_archive_duration: 10080,
+      });
+      return { id: thread.id, private: false };
+    }
+    throw error;
   }
-  return overwrites;
+}
+
+async function addStaffToThread(
+  guildId: string,
+  threadId: string,
+  roleIds: Set<string>,
+): Promise<void> {
+  if (roleIds.size === 0) {
+    return;
+  }
+  try {
+    const members = await listGuildMembers(guildId, 2000);
+    const targets = members.filter((member) => member.roles.some((roleId) => roleIds.has(roleId)));
+    for (const member of targets) {
+      await addThreadMember(threadId, member.user.id).catch((error) => {
+        console.error(`[tickets] Could not add ${member.user.id} to the ticket thread:`, error);
+      });
+    }
+  } catch (error) {
+    console.error("[tickets] Could not load guild members to add ticket staff:", error);
+  }
 }
 
 export async function createTicket(input: CreateTicketInput): Promise<TicketRecord> {
@@ -110,27 +137,30 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketReco
     );
   }
 
-  const number = await store.nextNumber(guildId);
-  const id = newTicketId();
-  const channelName = ticketChannelName(config, number, input);
-  const parentId = category.channelCategoryId || config.tickets.defaultChannelCategoryId;
-
-  let channelId: string;
-  try {
-    const channel = await createGuildChannel(guildId, {
-      name: channelName,
-      type: 0,
-      topic: `Ticket #${String(number).padStart(4, "0")} · ${category.label} · ${user.username} (${user.id})`,
-      ...(parentId ? { parent_id: parentId } : {}),
-      permission_overwrites: buildPermissionOverwrites(config, category, user.id),
-    });
-    channelId = channel.id;
-  } catch (error) {
-    const detail = error instanceof DiscordApiError ? error.body : String(error);
-    console.error("[tickets] Could not create ticket channel:", error);
+  const parentId = category.threadChannelId || config.tickets.threadChannelId;
+  if (!parentId) {
     throw new TicketError(
       "channel",
-      `Could not create the ticket channel. Check that the bot can manage channels and that the category ID is valid. ${detail.slice(0, 180)}`,
+      "Tickets are not configured yet. Ask an administrator to choose a thread channel in the editor.",
+    );
+  }
+
+  const number = await store.nextNumber(guildId);
+  const id = newTicketId();
+  const name = ticketChannelName(config, number, input);
+
+  let threadId: string;
+  let isPrivate = false;
+  try {
+    const thread = await createPrivateThread(parentId, name);
+    threadId = thread.id;
+    isPrivate = thread.private;
+  } catch (error) {
+    const detail = error instanceof DiscordApiError ? error.body : String(error);
+    console.error("[tickets] Could not create the ticket thread:", error);
+    throw new TicketError(
+      "channel",
+      `Could not create the private ticket thread. Check that the bot can create private threads in the configured channel. ${detail.slice(0, 180)}`,
     );
   }
 
@@ -139,7 +169,7 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketReco
     id,
     number,
     guildId,
-    channelId,
+    channelId: threadId,
     messageId: "",
     categoryId: category.id,
     categoryLabel: category.label,
@@ -161,15 +191,31 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketReco
 
   await store.insertTicket(record);
 
+  // Private threads are only visible to their members, so add every staff
+  // role that may handle this ticket before pinging them.
+  if (isPrivate) {
+    const staffRoleIds = new Set<string>([
+      ...config.roles.adminRoleIds,
+      ...config.roles.ceoRoleIds,
+      ...config.roles.moderatorRoleIds,
+      ...config.roles.ticketAccessRoleIds,
+      ...category.staffRoleIds,
+      ...category.pingRoleIds,
+    ]);
+    await addStaffToThread(guildId, threadId, staffRoleIds);
+  }
+
   const allowedRoles = Array.from(new Set(category.pingRoleIds.filter(Boolean)));
   const pingLine =
     allowedRoles.length > 0
       ? `\n\n${allowedRoles.map((roleId) => `<@&${roleId}>`).join(" ")}`
       : "";
 
-  const message = await sendChannelMessage(channelId, {
+  const message = await sendChannelMessage(threadId, {
     flags: MESSAGE_FLAG_COMPONENTS_V2,
-    components: renderTicketComponents(config, record),
+    components: renderTicketComponents(config, record, {
+      websiteUrl: ticketWebsiteUrl(record.id),
+    }),
     allowed_mentions: { parse: [], roles: allowedRoles, users: [user.id] },
   }).catch((error) => {
     console.error("[tickets] Could not send the ticket welcome message:", error);
@@ -177,7 +223,7 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketReco
   });
 
   if (pingLine) {
-    await sendChannelMessage(channelId, {
+    await sendChannelMessage(threadId, {
       content: pingLine.trim(),
       allowed_mentions: { parse: [], roles: allowedRoles },
     }).catch((error) => console.error("[tickets] Could not ping ticket roles:", error));
@@ -188,6 +234,70 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketReco
     return updated ?? { ...record, messageId: message.id };
   }
   return record;
+}
+
+export async function recordTicketMessage(
+  ticket: TicketRecord,
+  message: Omit<TicketMessage, "ticketId">,
+): Promise<TicketMessage> {
+  const store = getStore();
+  const record: TicketMessage = { ...message, ticketId: ticket.id };
+  await store.addMessage(record);
+  const patch: Partial<TicketRecord> = {
+    messageCount: ticket.messageCount + 1,
+  };
+  if (!ticket.firstResponseAt && (record.staff || record.authorId !== ticket.userId)) {
+    patch.firstResponseAt = record.createdAt;
+  }
+  await store.updateTicket(ticket.id, patch).catch((error) =>
+    console.error("[tickets] Could not update the message counter:", error),
+  );
+  return record;
+}
+
+export type WebMessageInput = {
+  config: BotConfig;
+  ticket: TicketRecord;
+  author: Actor & { avatar?: string | null };
+  content: string;
+  staff: boolean;
+};
+
+/**
+ * Posts a website message into the ticket's private thread and stores it for
+ * the website conversation and the transcript.
+ */
+export async function postWebMessage(input: WebMessageInput): Promise<TicketMessage> {
+  const { ticket, author, staff } = input;
+  if (ticket.status !== "open") {
+    throw new TicketError("closed", "This ticket is closed.");
+  }
+  const content = input.content.trim().slice(0, 2000);
+  if (!content) {
+    throw new TicketError("empty", "Write a message before sending.");
+  }
+  try {
+    await sendChannelMessage(ticket.channelId, {
+      content: `**${author.name}** · via website\n${content}`.slice(0, 2000),
+      allowed_mentions: { parse: [] },
+    });
+  } catch (error) {
+    // Keep the website conversation working even if Discord is temporarily
+    // unavailable; the message is still stored for the dashboard and transcript.
+    console.error("[tickets] Could not relay the website message to Discord:", error);
+  }
+  return recordTicketMessage(ticket, {
+    id: newTicketId(),
+    authorId: author.id,
+    authorName: author.name,
+    authorAvatar: author.avatar ?? null,
+    staff,
+    bot: false,
+    content,
+    attachments: [],
+    createdAt: Date.now(),
+    source: "web",
+  });
 }
 
 export async function claimTicket(
@@ -222,6 +332,7 @@ export async function refreshTicketMessage(config: BotConfig, ticket: TicketReco
   await editChannelMessage(ticket.channelId, ticket.messageId, {
     components: renderTicketComponents(config, ticket, {
       claimedByName: ticket.claimedByName,
+      websiteUrl: ticketWebsiteUrl(ticket.id),
     }),
   });
 }
@@ -240,14 +351,35 @@ export async function closeTicket(input: CloseTicketInput): Promise<TicketRecord
   }
   const store = getStore();
 
-  let messages: Awaited<ReturnType<typeof getChannelMessages>> = [];
-  try {
-    messages = await getChannelMessages(ticket.channelId, 1000);
-  } catch (error) {
-    console.error("[tickets] Could not fetch messages for the transcript:", error);
+  const stored = await store.listMessages(ticket.id);
+  let transcriptMessages = stored;
+  if (stored.length === 0) {
+    try {
+      const messages = await getChannelMessages(ticket.channelId, 1000);
+      transcriptMessages = messages.map((message) => ({
+        id: message.id,
+        ticketId: ticket.id,
+        authorId: message.author.id,
+        authorName: message.author.global_name || message.author.username,
+        authorAvatar: message.author.avatar,
+        staff: message.author.id !== ticket.userId,
+        bot: Boolean(message.author.bot),
+        content: message.content,
+        attachments: message.attachments.map((attachment) => ({
+          url: attachment.url,
+          name: attachment.filename,
+          contentType: attachment.content_type ?? null,
+        })),
+        createdAt: new Date(message.timestamp).getTime(),
+        source: "discord" as const,
+      }));
+    } catch (error) {
+      console.error("[tickets] Could not fetch messages for the transcript:", error);
+    }
   }
 
   const closedAt = Date.now();
+  const messageCount = transcriptMessages.length;
   const closing: TicketRecord = {
     ...ticket,
     status: "closed",
@@ -255,11 +387,11 @@ export async function closeTicket(input: CloseTicketInput): Promise<TicketRecord
     closedBy: actor.id,
     closedByName: actor.name,
     closeReason: input.reason?.slice(0, 500) || null,
-    messageCount: messages.length,
+    messageCount,
     firstResponseAt: ticket.firstResponseAt ?? (ticket.claimedBy ? closedAt : null),
   };
 
-  const html = buildTranscriptHtml(config, closing, messages);
+  const html = buildTranscriptHtml(config, closing, transcriptMessages);
   try {
     await store.setTranscript(ticket.id, html);
   } catch (error) {
@@ -273,7 +405,7 @@ export async function closeTicket(input: CloseTicketInput): Promise<TicketRecord
       closedBy: actor.id,
       closedByName: actor.name,
       closeReason: closing.closeReason,
-      messageCount: messages.length,
+      messageCount,
       firstResponseAt: closing.firstResponseAt,
       hasTranscript: true,
     })) ?? closing;
@@ -292,26 +424,46 @@ export async function closeTicket(input: CloseTicketInput): Promise<TicketRecord
     await deleteChannel(ticket.channelId, `Ticket closed by ${actor.name}`);
   } catch (error) {
     if (!(error instanceof DiscordApiError && error.status === 404)) {
-      console.error("[tickets] Could not delete the ticket channel:", error);
+      console.error("[tickets] Could not delete the ticket thread:", error);
     }
   }
 
   return updated;
 }
 
-export async function publishPanel(config: BotConfig): Promise<{ messageId: string; channelId: string }> {
+export async function publishPanel(
+  config: BotConfig,
+): Promise<{ messageId: string; channelId: string; edited: boolean }> {
   if (!config.tickets.panelChannelId) {
     throw new TicketError(
       "channel",
-      "Set a panel channel in the editor before publishing the panel.",
+      "Select a channel for the ticket panel in the container editor before publishing.",
     );
   }
-  const message = await sendChannelMessage(config.tickets.panelChannelId, {
+  const payload = {
     flags: MESSAGE_FLAG_COMPONENTS_V2,
     components: renderPanelComponents(config),
     allowed_mentions: { parse: [] },
-  });
-  return { messageId: message.id, channelId: message.channel_id };
+  };
+
+  if (config.panel.messageId) {
+    try {
+      await editChannelMessage(config.tickets.panelChannelId, config.panel.messageId, payload);
+      return {
+        messageId: config.panel.messageId,
+        channelId: config.tickets.panelChannelId,
+        edited: true,
+      };
+    } catch (error) {
+      if (!(error instanceof DiscordApiError && error.status === 404)) {
+        throw error;
+      }
+      // The old message was deleted: fall through and post a new one.
+    }
+  }
+
+  const message = await sendChannelMessage(config.tickets.panelChannelId, payload);
+  return { messageId: message.id, channelId: message.channel_id, edited: false };
 }
 
 export function findTicketByChannel(

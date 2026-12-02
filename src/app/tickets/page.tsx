@@ -16,19 +16,25 @@ export default async function TicketsPage() {
   const config = await readConfig();
   const store = getStore();
   await store.init();
-  const tickets = await store.listTickets();
-  const stats = computeStats(config, tickets);
+  const allTickets = await store.listTickets();
+  const staff = user.access.canUseTickets;
+  const tickets = staff ? allTickets : allTickets.filter((ticket) => ticket.userId === user.id);
+  const stats = staff ? computeStats(config, tickets) : null;
 
   return (
     <AppShell user={user}>
       <div className="space-y-6">
         <PageHeader
           eyebrow={config.appName}
-          title="Tickets"
-          description="Every support ticket opened through the Discord panel. Claim a ticket to let the team know you are on it."
+          title={staff ? "Tickets" : "My tickets"}
+          description={
+            staff
+              ? "Every support ticket. Claim a ticket to let the team know you are on it, then reply here or in the private thread."
+              : "Your support conversations. Open a ticket from the Discord panel, then chat with the team right here."
+          }
           actions={
             <>
-              {user.access.canViewStats && (
+              {staff && user.access.canViewStats && (
                 <Link href="/tickets/stats" className="btn-secondary">
                   <BarChart3 className="h-4 w-4" /> Statistics
                 </Link>
@@ -42,7 +48,7 @@ export default async function TicketsPage() {
           }
         />
 
-        {user.access.canViewStats && (
+        {staff && stats && user.access.canViewStats && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               icon={LifeBuoy}
@@ -75,6 +81,7 @@ export default async function TicketsPage() {
           tickets={tickets}
           categories={config.tickets.categories}
           currentUserId={user.id}
+          staff={staff}
         />
       </div>
     </AppShell>

@@ -9,11 +9,15 @@ export function TicketActions({
   status,
   claimedBy,
   currentUserId,
+  canClaim = true,
+  canClose = true,
 }: {
   ticketId: string;
   status: "open" | "closed";
   claimedBy: string | null;
   currentUserId: string;
+  canClaim?: boolean;
+  canClose?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"claim" | "close" | null>(null);
@@ -52,7 +56,7 @@ export function TicketActions({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        {!claimedBy && (
+        {canClaim && !claimedBy && (
           <button
             type="button"
             className="btn-primary"
@@ -67,12 +71,12 @@ export function TicketActions({
             Claim ticket
           </button>
         )}
-        {claimedBy === currentUserId && (
+        {canClaim && claimedBy === currentUserId && (
           <span className="badge border-emerald-400/20 bg-emerald-400/10 text-emerald-300">
             <Check className="h-3 w-3" /> Assigned to you
           </span>
         )}
-        {!confirming && (
+        {!confirming && canClose && (
           <button
             type="button"
             className="btn-danger"
@@ -87,7 +91,7 @@ export function TicketActions({
       {confirming && (
         <div className="rounded-lg border border-red-500/20 bg-red-500/[0.05] p-3">
           <p className="text-xs leading-5 text-red-200/90">
-            Closing saves an HTML transcript and deletes the Discord channel. This cannot be undone.
+            Closing saves an HTML transcript and deletes the private Discord thread. This cannot be undone.
           </p>
           <input
             className="input mt-3 h-9"

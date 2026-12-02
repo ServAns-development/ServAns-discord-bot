@@ -9,14 +9,14 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!user) {
     return jsonError("Sign in required", 401);
   }
-  if (!user.access.canUseTickets) {
-    return jsonError("You do not have permission to view tickets", 403);
-  }
   const { id } = await context.params;
   const store = getStore();
   const ticket = await store.getTicket(id);
   if (!ticket) {
     return jsonError("Ticket not found", 404);
+  }
+  if (!user.access.canUseTickets && ticket.userId !== user.id) {
+    return jsonError("You do not have permission to view this transcript", 403);
   }
   const html = await store.getTranscript(id);
   if (!html) {

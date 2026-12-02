@@ -1,16 +1,17 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { getMongoDb, mongoEnabled } from "./mongo";
 import {
   DEFAULT_CONFIG,
   type BotConfig,
-  type ButtonStyle,
   type PanelBlock,
   type TicketCategory,
 } from "./types";
 
-const BUTTON_STYLES: ButtonStyle[] = ["primary", "secondary", "success", "danger"];
 const MAX_CATEGORIES = 20;
 const MAX_BLOCKS = 20;
+const CONFIG_COLLECTION = "config";
+const CONFIG_DOC_ID = "bot";
 
 export function configPath(): string {
   const configured = process.env.CONFIG_PATH?.trim();
@@ -71,20 +72,16 @@ function normalizeCategory(input: unknown, index: number, usedIds: Set<string>):
     id = `${id}-${index + 1}`.slice(0, 40);
   }
   usedIds.add(id);
-  const style = BUTTON_STYLES.includes(raw.buttonStyle as ButtonStyle)
-    ? (raw.buttonStyle as ButtonStyle)
-    : "primary";
   return {
     id,
     label: text(raw.label, `Category ${index + 1}`).trim().slice(0, 80) || `Category ${index + 1}`,
     description: text(raw.description).slice(0, 300),
     emoji: text(raw.emoji).trim().slice(0, 64),
-    channelCategoryId: /^\d{5,25}$/.test(text(raw.channelCategoryId).trim())
-      ? text(raw.channelCategoryId).trim()
+    threadChannelId: /^\d{5,25}$/.test(text(raw.threadChannelId).trim())
+      ? text(raw.threadChannelId).trim()
       : "",
     pingRoleIds: idList(raw.pingRoleIds),
     staffRoleIds: idList(raw.staffRoleIds),
-    buttonStyle: style,
     welcome: text(raw.welcome).slice(0, 1500),
   };
 }
@@ -125,15 +122,30 @@ function normalizeBlock(input: unknown): PanelBlock | null {
           .slice(0, 10),
       };
     }
+    case "select":
     case "buttons": {
+      // "buttons" is the old name; existing configurations are migrated to a
+      // dropdown automatically the next time they are read.
       const wanted = Array.isArray(raw.categories)
         ? raw.categories.map((entry) => slug(entry, "")).filter(Boolean)
         : [];
-      return { type: "buttons", categories: wanted };
+      return {
+        type: "select",
+        placeholder: text(raw.placeholder, "Choose a ticket category…").slice(0, 150) || "Choose a ticket category…",
+        categories: wanted,
+      };
     }
     default:
       return null;
   }
+}
+
+function normalizeBlocks(input: unknown, fallback: PanelBlock[]): PanelBlock[] {
+  const source = Array.isArray(input) ? input : fallback;
+  return source
+    .map(normalizeBlock)
+    .filter((block): block is PanelBlock => block !== null)
+    .slice(0, MAX_BLOCKS);
 }
 
 /**
@@ -149,18 +161,33 @@ export function normalizeConfig(input: unknown): BotConfig {
     unknown
   >;
   const rawPanel = (raw.panel && typeof raw.panel === "object" ? raw.panel : {}) as Record<string, unknown>;
+  const rawWelcome = (raw.welcome && typeof raw.welcome === "object" ? raw.welcome : {}) as Record<
+    string,
+    unknown
+  >;
 
   const usedIds = new Set<string>();
   const categories = (Array.isArray(rawTickets.categories) ? rawTickets.categories : fallback.tickets.categories)
     .slice(0, MAX_CATEGORIES)
     .map((entry, index) => normalizeCategory(entry, index, usedIds));
 
-  const blocks = (Array.isArray(rawPanel.blocks) ? rawPanel.blocks : fallback.panel.blocks)
-    .map(normalizeBlock)
-    .filter((block): block is PanelBlock => block !== null)
-    .slice(0, MAX_BLOCKS);
+  const blocks = normalizeBlocks(rawPanel.blocks, fallback.panel.blocks);
   if (blocks.length === 0) {
-    blocks.push({ type: "text", content: "## Support" }, { type: "buttons", categories: [] });
+    blocks.push({ type: "text", content: "## Support" }, {
+      type: "select",
+      placeholder: "Choose a ticket category…",
+      categories: [],
+    });
+  }
+  if (!blocks.some((block) => block.type === "text")) {
+    blocks.unshift({ type: "text", content: "## Support" });
+  }
+
+  const welcomeBlocks = normalizeBlocks(rawWelcome.blocks, fallback.welcome.blocks).filter(
+    (block) => block.type !== "select",
+  );
+  if (welcomeBlocks.length === 0) {
+    welcomeBlocks.push({ type: "text", content: "## Welcome to {server}, {user}!" });
   }
 
   const config: BotConfig = {
@@ -179,8 +206,8 @@ export function normalizeConfig(input: unknown): BotConfig {
       transcriptChannelId: /^\d{5,25}$/.test(text(rawTickets.transcriptChannelId).trim())
         ? text(rawTickets.transcriptChannelId).trim()
         : "",
-      defaultChannelCategoryId: /^\d{5,25}$/.test(text(rawTickets.defaultChannelCategoryId).trim())
-        ? text(rawTickets.defaultChannelCategoryId).trim()
+      threadChannelId: /^\d{5,25}$/.test(text(rawTickets.threadChannelId).trim())
+        ? text(rawTickets.threadChannelId).trim()
         : "",
       nameTemplate: text(rawTickets.nameTemplate, fallback.tickets.nameTemplate).trim().slice(0, 80) || "ticket-{number}",
       maxOpenPerUser: clampInt(rawTickets.maxOpenPerUser, fallback.tickets.maxOpenPerUser, 1, 25),
@@ -189,14 +216,25 @@ export function normalizeConfig(input: unknown): BotConfig {
     },
     panel: {
       accentColor: color(rawPanel.accentColor, fallback.panel.accentColor),
+      messageId: /^\d{5,25}$/.test(text(rawPanel.messageId).trim())
+        ? text(rawPanel.messageId).trim()
+        : "",
       blocks,
+    },
+    welcome: {
+      enabled: rawWelcome.enabled === true,
+      channelId: /^\d{5,25}$/.test(text(rawWelcome.channelId).trim())
+        ? text(rawWelcome.channelId).trim()
+        : "",
+      accentColor: color(rawWelcome.accentColor, fallback.welcome.accentColor),
+      blocks: welcomeBlocks,
     },
   };
 
-  // The buttons block must only reference real categories (an empty list
-  // means "show every category").
+  // The select menu must only reference real categories (an empty list means
+  // "show every category").
   for (const block of config.panel.blocks) {
-    if (block.type === "buttons") {
+    if (block.type === "select") {
       const ids = new Set(categories.map((category) => category.id));
       block.categories = block.categories.filter((id) => ids.has(id));
     }
@@ -205,7 +243,7 @@ export function normalizeConfig(input: unknown): BotConfig {
   return config;
 }
 
-export async function readConfig(): Promise<BotConfig> {
+async function readConfigFile(): Promise<BotConfig> {
   try {
     const raw = await fs.readFile(configPath(), "utf8");
     return normalizeConfig(JSON.parse(raw));
@@ -214,14 +252,56 @@ export async function readConfig(): Promise<BotConfig> {
     if (code === "ENOENT") {
       return clone(DEFAULT_CONFIG);
     }
-    console.error("[config] Could not read config.json:", error);
+    console.error("[config] Could not read the config seed file:", error);
     return clone(DEFAULT_CONFIG);
   }
 }
 
-/** Writes the config atomically so the bot never reads a half-written file. */
+export async function readConfig(): Promise<BotConfig> {
+  if (mongoEnabled()) {
+    try {
+      const db = await getMongoDb();
+      const collection = db.collection<{ _id: string; value?: unknown; updatedAt?: Date }>(
+        CONFIG_COLLECTION,
+      );
+      const document = (await collection.findOne({ _id: CONFIG_DOC_ID })) as
+        | { value?: unknown }
+        | null;
+      if (document) {
+        return normalizeConfig(document.value);
+      }
+      // First run: import the values from config.json once, then MongoDB is
+      // the single source of truth and the file is no longer used.
+      const seed = await readConfigFile();
+      await collection.replaceOne(
+        { _id: CONFIG_DOC_ID },
+        { value: seed, updatedAt: new Date() },
+        { upsert: true },
+      );
+      return seed;
+    } catch (error) {
+      console.error("[config] Could not read the MongoDB configuration:", error);
+      return readConfigFile();
+    }
+  }
+  return readConfigFile();
+}
+
+/** Persists the configuration. MongoDB is used whenever MONGODB_URI is set. */
 export async function writeConfig(input: unknown): Promise<BotConfig> {
   const config = normalizeConfig(input);
+  if (mongoEnabled()) {
+    const db = await getMongoDb();
+    await db
+      .collection<{ _id: string; value?: unknown; updatedAt?: Date }>(CONFIG_COLLECTION)
+      .replaceOne(
+        { _id: CONFIG_DOC_ID },
+        { value: config, updatedAt: new Date() },
+        { upsert: true },
+      );
+    return config;
+  }
+
   const target = configPath();
   await fs.mkdir(path.dirname(target), { recursive: true });
   const payload = `${JSON.stringify(config, null, 2)}\n`;
@@ -241,6 +321,10 @@ export async function writeConfig(input: unknown): Promise<BotConfig> {
     }
   }
   return config;
+}
+
+export function configStoreLabel(): string {
+  return mongoEnabled() ? "MongoDB" : "config.json";
 }
 
 export function isValidDiscordId(value: string): boolean {

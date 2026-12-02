@@ -4,23 +4,20 @@
  * (and `DEFAULT_CONFIG`) from the container editor.
  */
 
-export type ButtonStyle = "primary" | "secondary" | "success" | "danger";
-
 export type TicketCategory = {
-  /** Stable id used in button custom ids and stored tickets. */
+  /** Stable id used in select option values and stored tickets. */
   id: string;
   label: string;
   description: string;
   /** Unicode emoji or a custom emoji in `<:name:id>` form. */
   emoji: string;
-  /** Discord channel category where the ticket channel is created. */
-  channelCategoryId: string;
+  /** Optional parent channel override where the private thread is created. */
+  threadChannelId: string;
   /** Roles mentioned when a ticket is opened. */
   pingRoleIds: string[];
   /** Extra roles that can see and handle this category. */
   staffRoleIds: string[];
-  buttonStyle: ButtonStyle;
-  /** Shown at the top of the new ticket channel. */
+  /** Shown at the top of the new ticket thread. */
   welcome: string;
 };
 
@@ -29,9 +26,19 @@ export type PanelBlock =
   | { type: "separator"; spacing: "small" | "large"; divider: boolean }
   | { type: "section"; content: string; thumbnail: string }
   | { type: "gallery"; items: { url: string; description: string }[] }
-  | { type: "buttons"; categories: string[] };
+  | { type: "select"; placeholder: string; categories: string[] };
 
 export type PanelConfig = {
+  accentColor: string;
+  /** Discord message id last published, so Publish updates instead of reposting. */
+  messageId: string;
+  blocks: PanelBlock[];
+};
+
+export type WelcomeConfig = {
+  enabled: boolean;
+  /** Channel that receives the welcome container when a member joins. */
+  channelId: string;
   accentColor: string;
   blocks: PanelBlock[];
 };
@@ -43,7 +50,7 @@ export type RolesConfig = {
   ceoRoleIds: string[];
   /** Discord moderators: handle tickets, no editor or statistics access. */
   moderatorRoleIds: string[];
-  /** Any additional role IDs that may access the tickets dashboard. */
+  /** Any additional role IDs that may access the staff ticket dashboard. */
   ticketAccessRoleIds: string[];
 };
 
@@ -52,8 +59,8 @@ export type TicketsConfig = {
   panelChannelId: string;
   /** Channel that receives HTML transcripts when tickets close. */
   transcriptChannelId: string;
-  /** Fallback Discord channel category for new tickets. */
-  defaultChannelCategoryId: string;
+  /** Parent text channel where private ticket threads are created. */
+  threadChannelId: string;
   /** Supports {number}, {username} and {category}. */
   nameTemplate: string;
   maxOpenPerUser: number;
@@ -67,6 +74,7 @@ export type BotConfig = {
   roles: RolesConfig;
   tickets: TicketsConfig;
   panel: PanelConfig;
+  welcome: WelcomeConfig;
 };
 
 export type TicketStatus = "open" | "closed";
@@ -75,6 +83,7 @@ export type TicketRecord = {
   id: string;
   number: number;
   guildId: string;
+  /** Discord private thread id where the ticket is archived. */
   channelId: string;
   messageId: string;
   categoryId: string;
@@ -93,6 +102,31 @@ export type TicketRecord = {
   closeReason: string | null;
   messageCount: number;
   hasTranscript: boolean;
+};
+
+export type TicketAttachment = {
+  url: string;
+  name: string;
+  contentType: string | null;
+};
+
+/**
+ * A message in the website ticket conversation. Web messages are relayed to
+ * the private Discord thread by the bot; staff replies in that thread are
+ * mirrored back here by the gateway process.
+ */
+export type TicketMessage = {
+  id: string;
+  ticketId: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar: string | null;
+  staff: boolean;
+  bot: boolean;
+  content: string;
+  attachments: TicketAttachment[];
+  createdAt: number;
+  source: "web" | "discord";
 };
 
 export type TranscriptMessage = {
@@ -150,8 +184,8 @@ export const DEFAULT_CONFIG: BotConfig = {
   tickets: {
     panelChannelId: "",
     transcriptChannelId: "",
-    defaultChannelCategoryId: "",
-    nameTemplate: "ticket-{number}",
+    threadChannelId: "",
+    nameTemplate: "{category}-{username}-{number}",
     maxOpenPerUser: 3,
     allowUserClose: true,
     categories: [
@@ -160,10 +194,9 @@ export const DEFAULT_CONFIG: BotConfig = {
         label: "General support",
         description: "Questions about ServAns, the plugin or your account.",
         emoji: "💬",
-        channelCategoryId: "",
+        threadChannelId: "",
         pingRoleIds: [],
         staffRoleIds: [],
-        buttonStyle: "primary",
         welcome:
           "Thanks for reaching out! Describe your issue below and a member of the team will be with you shortly.",
       },
@@ -172,10 +205,9 @@ export const DEFAULT_CONFIG: BotConfig = {
         label: "Billing",
         description: "Payments, invoices, refunds and Premium purchases.",
         emoji: "🧾",
-        channelCategoryId: "",
+        threadChannelId: "",
         pingRoleIds: [],
         staffRoleIds: [],
-        buttonStyle: "secondary",
         welcome:
           "Please include the email or Discord account used for the purchase, and any invoice or order reference you have.",
       },
@@ -184,10 +216,9 @@ export const DEFAULT_CONFIG: BotConfig = {
         label: "Report a bug",
         description: "Something broken in the plugin, website or bot?",
         emoji: "🐛",
-        channelCategoryId: "",
+        threadChannelId: "",
         pingRoleIds: [],
         staffRoleIds: [],
-        buttonStyle: "danger",
         welcome:
           "Tell us what happened, what you expected, and how we can reproduce it. Screenshots and logs are welcome.",
       },
@@ -196,10 +227,9 @@ export const DEFAULT_CONFIG: BotConfig = {
         label: "Partnership",
         description: "Collaborations, communities and business enquiries.",
         emoji: "🤝",
-        channelCategoryId: "",
+        threadChannelId: "",
         pingRoleIds: [],
         staffRoleIds: [],
-        buttonStyle: "success",
         welcome:
           "Tell us a little about your project or community, and what kind of partnership you have in mind.",
       },
@@ -207,15 +237,33 @@ export const DEFAULT_CONFIG: BotConfig = {
   },
   panel: {
     accentColor: "#3291ff",
+    messageId: "",
     blocks: [
       { type: "text", content: "## ServAns Support" },
       {
         type: "text",
         content:
-          "Need a hand? Pick the option that fits best and a private channel will be opened for you. Our team will be with you as soon as possible.",
+          "Need a hand? Pick the option that fits best and a private thread will be opened. Continue the conversation from this website.",
       },
       { type: "separator", spacing: "small", divider: true },
-      { type: "buttons", categories: [] },
+      {
+        type: "select",
+        placeholder: "Choose a ticket category…",
+        categories: [],
+      },
+    ],
+  },
+  welcome: {
+    enabled: false,
+    channelId: "",
+    accentColor: "#3291ff",
+    blocks: [
+      { type: "text", content: "## Welcome to {server}, {user}!" },
+      {
+        type: "text",
+        content:
+          "Glad to have you here. Take a look around, check the rules and say hello. If you need anything, open a ticket from the support panel.",
+      },
     ],
   },
 };

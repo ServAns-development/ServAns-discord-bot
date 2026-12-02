@@ -8,6 +8,21 @@ export function mongoEnabled(): boolean {
   return mongoUri().length > 0;
 }
 
+/**
+ * The database name this process will use. Mirrors the MongoDB driver: an
+ * explicit MONGODB_DB wins, otherwise the database in the connection string,
+ * otherwise "test". The dashboard and the bot must resolve the same name.
+ */
+export function mongoDbName(): string {
+  const explicit = process.env.MONGODB_DB?.trim();
+  if (explicit) {
+    return explicit;
+  }
+  const match = mongoUri().match(/^mongodb(?:\+srv)?:\/\/[^/]+\/([^?]*)/);
+  const fromUri = match?.[1]?.trim();
+  return fromUri ? decodeURIComponent(fromUri) : "test";
+}
+
 type MongoState = {
   uri: string;
   clientPromise: Promise<MongoClient> | null;
@@ -40,7 +55,7 @@ export async function getMongoDb(): Promise<Db> {
   }
   try {
     const client = await state.clientPromise;
-    return client.db(process.env.MONGODB_DB?.trim() || undefined);
+    return client.db(mongoDbName());
   } catch (error) {
     state.clientPromise = null;
     throw error;

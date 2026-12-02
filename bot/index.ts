@@ -28,7 +28,8 @@ import {
   ticketWebsiteUrl,
   TicketError,
 } from "../shared/tickets";
-import { getStore, newTicketId } from "../shared/store";
+import { getStore, newTicketId, storeKindLabel } from "../shared/store";
+import { mongoDbName } from "../shared/mongo";
 import { computeStats, formatDuration } from "../shared/stats";
 import type { BotConfig, TicketCategory } from "../shared/types";
 
@@ -389,6 +390,11 @@ async function main(): Promise<void> {
   }
 
   await getStore().init();
+  console.log(
+    `[bot] Storage: ${storeKindLabel()}${
+      process.env.MONGODB_URI?.trim() ? ` (database: ${mongoDbName()})` : " — MONGODB_URI is not set"
+    }`,
+  );
 
   const client = new Client({
     // GuildMembers powers the welcome container; MessageContent lets the bot

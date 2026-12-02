@@ -59,11 +59,32 @@ async function ephemeralNotice(
   body: string,
   color?: string,
 ): Promise<void> {
-  await interaction.reply({
+  const payload = {
     flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
     components: renderNotice(title, body, color) as never,
     allowedMentions: { parse: [] },
-  });
+  };
+  if (interaction.deferred || interaction.replied) {
+    // Keep the original visibility: a non-ephemeral deferral (e.g. /stats)
+    // cannot be turned into an ephemeral reply.
+    if (!interaction.ephemeral) {
+      payload.flags = MessageFlags.IsComponentsV2;
+    }
+    await interaction.editReply(payload);
+    return;
+  }
+  await interaction.reply(payload);
+}
+
+/**
+ * Acknowledges an interaction immediately so slow work (MongoDB reads, thread
+ * creation, member pagination) cannot exceed Discord's 3-second response window
+ * and fail with "Unknown interaction" (10062).
+ */
+async function deferEphemeral(interaction: any): Promise<void> {
+  if (!interaction.deferred && !interaction.replied) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  }
 }
 
 function findCategory(config: BotConfig, id: string): TicketCategory | null {
@@ -71,6 +92,7 @@ function findCategory(config: BotConfig, id: string): TicketCategory | null {
 }
 
 async function handleOpenTicket(interaction: any, categoryId: string): Promise<void> {
+  await deferEphemeral(interaction);
   const config = await readConfig();
   const category = findCategory(config, categoryId);
   if (!category) {
@@ -96,7 +118,7 @@ async function handleOpenTicket(interaction: any, categoryId: string): Promise<v
         avatar: interaction.user.avatar,
       },
     });
-    await interaction.reply({
+    await interaction.editReply({
       flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
       components: renderNotice(
         "Ticket opened",
@@ -124,6 +146,7 @@ async function currentTicket(channelId: string) {
 }
 
 async function handleClaim(interaction: any, ticketId: string): Promise<void> {
+  await deferEphemeral(interaction);
   const config = await readConfig();
   const access = accessForRoles(rolesOf(interaction), config);
   if (!access.canUseTickets) {
@@ -155,6 +178,7 @@ async function handleClaim(interaction: any, ticketId: string): Promise<void> {
 }
 
 async function handleClosePrompt(interaction: any, ticketId: string): Promise<void> {
+  await deferEphemeral(interaction);
   const config = await readConfig();
   const access = accessForRoles(rolesOf(interaction), config);
   const store = getStore();
@@ -173,7 +197,7 @@ async function handleClosePrompt(interaction: any, ticketId: string): Promise<vo
     );
     return;
   }
-  await interaction.reply({
+  await interaction.editReply({
     flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
     components: [
       ...renderNotice(
@@ -204,12 +228,15 @@ async function handleClosePrompt(interaction: any, ticketId: string): Promise<vo
 }
 
 async function handleCloseConfirm(interaction: any, ticketId: string): Promise<void> {
+  if (!interaction.deferred && !interaction.replied) {
+    await interaction.deferUpdate();
+  }
   const config = await readConfig();
   const access = accessForRoles(rolesOf(interaction), config);
   const store = getStore();
   const ticket = await store.getTicket(ticketId);
   if (!ticket || ticket.status === "closed") {
-    await interaction.update({
+    await interaction.editReply({
       flags: MessageFlags.IsComponentsV2,
       components: renderNotice("Already closed", "This ticket has already been closed.", "#ed4245") as never,
     });
@@ -217,14 +244,13 @@ async function handleCloseConfirm(interaction: any, ticketId: string): Promise<v
   }
   const isOpener = ticket.userId === interaction.user.id;
   if (!access.canUseTickets && !(isOpener && config.tickets.allowUserClose)) {
-    await interaction.update({
+    await interaction.editReply({
       flags: MessageFlags.IsComponentsV2,
       components: renderNotice("No permission", "You cannot close this ticket.", "#ed4245") as never,
     });
     return;
   }
 
-  await interaction.deferUpdate();
   try {
     await closeTicket({
       config,
@@ -243,6 +269,12 @@ async function handleCloseConfirm(interaction: any, ticketId: string): Promise<v
 }
 
 async function handleCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+  if (!interaction.deferred && !interaction.replied) {
+    // /stats is public; everything else replies ephemerally.
+    await interaction.deferReply(
+      interaction.commandName === "stats" ? {} : { flags: MessageFlags.Ephemeral },
+    );
+  }
   const config = await readConfig();
   const access = accessForRoles(rolesOf(interaction), config);
 
@@ -291,7 +323,7 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
     }
     const stats = computeStats(config, await getStore().listTickets());
     const top = stats.byStaff.slice(0, 5);
-    await interaction.reply({
+    await interaction.editReply({
       flags: MessageFlags.IsComponentsV2,
       components: [
         {
@@ -434,15 +466,23 @@ async function main(): Promise<void> {
     } catch (error) {
       console.error("[bot] Interaction failed:", error);
       try {
-        if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
-          await interaction.reply({
+        if (interaction.isRepliable()) {
+          const payload = {
             flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
             components: renderNotice(
               "Something went wrong",
               "The action could not be completed. Please try again, or tell an administrator.",
               "#ed4245",
             ) as never,
-          });
+          };
+          if (interaction.deferred || interaction.replied) {
+            if (!interaction.ephemeral) {
+              payload.flags = MessageFlags.IsComponentsV2;
+            }
+            await interaction.editReply(payload);
+          } else {
+            await interaction.reply(payload);
+          }
         }
       } catch {
         // The interaction may have expired; nothing else to do.

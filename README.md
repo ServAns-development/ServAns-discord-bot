@@ -23,7 +23,7 @@ dashboard — no code changes, no restart.
 | Dashboard | `/tickets` inbox for staff and “My tickets” for members |
 | Statistics | `/tickets/stats` for admins/CEOs: volume, response times, categories, most handled |
 | Container editor | `/editor` for admins/CEOs: panel channel, container blocks, image uploads, welcome |
-| Config manager | `/config` for admins/CEOs: categories, roles, channels and ticket behaviour |
+| Config manager | `/config` for admins/CEOs: categories, tags, roles, channels and ticket behaviour |
 | Access | Live Discord role checks; admins/CEOs everything, moderators handle tickets, members see their own |
 | Storage | MongoDB for configuration, tickets, messages, transcripts and uploaded images |
 
@@ -222,6 +222,8 @@ to store the configuration in MongoDB.
 - **General** — guild ID, transcript channel, new-ticket notification channel, default thread
   channel, channel name template, open-ticket limit, user-close setting.
 - **Categories** — label, slug, emoji, thread channel, ping roles, extra staff roles and welcome text.
+- **Tags** — premade ticket tags with a label, id and colour. Staff attach up to eight of these to a
+  ticket; tags show in the Tickets list and on the ticket page, and the list can be filtered by tag.
 - **Roles & access** — the four role lists.
 
 Both pages read and write the same MongoDB configuration, so saving in one is immediately visible in

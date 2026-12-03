@@ -45,6 +45,13 @@
         "staffRoleIds": ["1577028444393447594", "1577005712947683358"],
         "welcome": "Tell us what happened, what you expected, and how we can reproduce it. Screenshots and logs are welcome."
       }
+    ],
+    "tags": [
+      { "id": "priority", "label": "Priority", "color": "#ed4245" },
+      { "id": "bug", "label": "Bug", "color": "#f0b232" },
+      { "id": "billing", "label": "Billing", "color": "#23a55a" },
+      { "id": "feature-request", "label": "Feature request", "color": "#3291ff" },
+      { "id": "follow-up", "label": "Follow up", "color": "#949ba4" }
     ]
   },
   "panel": {

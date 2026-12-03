@@ -96,6 +96,7 @@ export default async function TicketsPage() {
         <TicketsBrowser
           tickets={tickets}
           categories={config.tickets.categories}
+          tags={config.tickets.tags}
           currentUserId={user.id}
           staff={staff}
         />

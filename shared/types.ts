@@ -28,6 +28,14 @@ export type PanelBlock =
   | { type: "gallery"; items: { url: string; description: string }[] }
   | { type: "select"; placeholder: string; categories: string[] };
 
+export type TicketTag = {
+  /** Stable id stored on tickets. */
+  id: string;
+  label: string;
+  /** Hex colour used for the tag chip. */
+  color: string;
+};
+
 export type PanelConfig = {
   accentColor: string;
   /** Discord message id last published, so Publish updates instead of reposting. */
@@ -71,6 +79,8 @@ export type TicketsConfig = {
   maxOpenPerUser: number;
   allowUserClose: boolean;
   categories: TicketCategory[];
+  /** Premade tags staff can attach to a ticket. */
+  tags: TicketTag[];
 };
 
 export type BotConfig = {
@@ -117,6 +127,8 @@ export type TicketRecord = {
   calledUserIds?: string[];
   /** Pending close request shown to the opener with confirm/cancel buttons. */
   closeRequest?: TicketCloseRequest | null;
+  /** Ids of the premade tags attached to this ticket. */
+  tags?: string[];
   status: TicketStatus;
   createdAt: number;
   firstResponseAt: number | null;
@@ -273,6 +285,13 @@ export const DEFAULT_CONFIG: BotConfig = {
         welcome:
           "Tell us a little about your project or community, and what kind of partnership you have in mind.",
       },
+    ],
+    tags: [
+      { id: "priority", label: "Priority", color: "#ed4245" },
+      { id: "bug", label: "Bug", color: "#f0b232" },
+      { id: "billing", label: "Billing", color: "#23a55a" },
+      { id: "feature-request", label: "Feature request", color: "#3291ff" },
+      { id: "follow-up", label: "Follow up", color: "#949ba4" },
     ],
   },
   panel: {

@@ -3,11 +3,19 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Search, Ticket as TicketIcon } from "lucide-react";
-import type { TicketCategory, TicketRecord } from "@shared/types";
+import type { TicketCategory, TicketRecord, TicketTag } from "@shared/types";
 import { ticketNumber, timeAgo } from "@/lib/format";
 import { StatusBadge } from "@/components/ui";
 
 type StatusFilter = "all" | "unclaimed" | "claimed" | "yours";
+
+function chipStyle(color: string): React.CSSProperties {
+  return {
+    backgroundColor: `${color}22`,
+    borderColor: `${color}55`,
+    color,
+  };
+}
 
 const STATUSES: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -19,17 +27,21 @@ const STATUSES: { value: StatusFilter; label: string }[] = [
 export function TicketsBrowser({
   tickets,
   categories,
+  tags = [],
   currentUserId,
   staff = true,
 }: {
   tickets: TicketRecord[];
   categories: TicketCategory[];
+  tags?: TicketTag[];
   currentUserId: string;
   staff?: boolean;
 }) {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [category, setCategory] = useState("all");
+  const [tagFilter, setTagFilter] = useState("all");
   const [query, setQuery] = useState("");
+  const tagById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags]);
 
   const filtered = useMemo(() => {
     const search = query.trim().toLowerCase();
@@ -42,6 +54,7 @@ export function TicketsBrowser({
         if (!yours) return false;
       }
       if (category !== "all" && ticket.categoryId !== category) return false;
+      if (tagFilter !== "all" && !(ticket.tags ?? []).includes(tagFilter)) return false;
       if (search) {
         const haystack = [
           ticketNumber(ticket.number),
@@ -50,6 +63,7 @@ export function TicketsBrowser({
           ticket.userId,
           ticket.categoryLabel,
           ticket.claimedByName ?? "",
+          ...(ticket.tags ?? []).map((id) => tagById.get(id)?.label ?? id),
         ]
           .join(" ")
           .toLowerCase();
@@ -57,7 +71,7 @@ export function TicketsBrowser({
       }
       return true;
     });
-  }, [tickets, status, category, query, currentUserId, staff]);
+  }, [tickets, status, category, tagFilter, query, currentUserId, staff, tagById]);
 
   return (
     <div className="space-y-4">
@@ -86,6 +100,21 @@ export function TicketsBrowser({
                 </option>
               ))}
             </select>
+            {tags.length > 0 && (
+              <select
+                className="select w-auto min-w-[150px]"
+                value={tagFilter}
+                onChange={(event) => setTagFilter(event.target.value)}
+                aria-label="Filter by tag"
+              >
+                <option value="all">Every tag</option>
+                {tags.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.label}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -130,46 +159,66 @@ export function TicketsBrowser({
             <span className="text-right">Created</span>
           </div>
           <div className="divide-y divide-white/[0.05]">
-            {filtered.map((ticket) => (
-              <Link
-                key={ticket.id}
-                href={`/tickets/${ticket.id}`}
-                className="block px-4 py-3 transition-colors hover:bg-white/[0.025]"
-              >
-                <div className="grid gap-2 lg:grid-cols-[80px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_150px_120px] lg:items-center lg:gap-3">
-                  <div className="flex items-center justify-between gap-2 lg:block">
-                    <span className="font-mono text-xs text-ink-300">
-                      {ticketNumber(ticket.number)}
+            {filtered.map((ticket) => {
+              const ticketTags = (ticket.tags ?? [])
+                .map((id) => tagById.get(id))
+                .filter((tag): tag is TicketTag => Boolean(tag));
+              return (
+                <Link
+                  key={ticket.id}
+                  href={`/tickets/${ticket.id}`}
+                  className="block px-4 py-3 transition-colors hover:bg-white/[0.025]"
+                >
+                  <div className="grid gap-2 lg:grid-cols-[80px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_150px_120px] lg:items-center lg:gap-3">
+                    <div className="flex items-center justify-between gap-2 lg:block">
+                      <span className="font-mono text-xs text-ink-300">
+                        {ticketNumber(ticket.number)}
+                      </span>
+                      <span className="lg:hidden">
+                        <StatusBadge status={ticket.status} claimed={Boolean(ticket.claimedBy)} />
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent/70" />
+                        <span className="truncate text-sm text-white">{ticket.categoryLabel}</span>
+                      </div>
+                      {ticketTags.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {ticketTags.map((tag) => (
+                            <span
+                              key={tag.id}
+                              className="rounded-full border px-1.5 py-0.5 text-[9px] font-medium"
+                              style={chipStyle(tag.color)}
+                            >
+                              {tag.label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <span className="truncate text-xs text-ink-300">{ticket.username}</span>
+                      <span className="ml-2 font-mono text-[10px] text-ink-600 lg:hidden">
+                        {ticket.userId}
+                      </span>
+                    </div>
+                    <span className="truncate text-xs text-ink-400">
+                      {ticket.claimedByName || <span className="text-ink-600">Unclaimed</span>}
                     </span>
-                    <span className="lg:hidden">
+                    <span className="hidden lg:block">
                       <StatusBadge status={ticket.status} claimed={Boolean(ticket.claimedBy)} />
                     </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent/70" />
-                    <span className="truncate text-sm text-white">{ticket.categoryLabel}</span>
-                  </div>
-                  <div className="min-w-0">
-                    <span className="truncate text-xs text-ink-300">{ticket.username}</span>
-                    <span className="ml-2 font-mono text-[10px] text-ink-600 lg:hidden">
-                      {ticket.userId}
+                    <span
+                      className="text-left font-mono text-[11px] text-ink-500 lg:text-right"
+                      suppressHydrationWarning
+                    >
+                      {timeAgo(ticket.createdAt)}
                     </span>
                   </div>
-                  <span className="truncate text-xs text-ink-400">
-                    {ticket.claimedByName || <span className="text-ink-600">Unclaimed</span>}
-                  </span>
-                  <span className="hidden lg:block">
-                    <StatusBadge status={ticket.status} claimed={Boolean(ticket.claimedBy)} />
-                  </span>
-                  <span
-                    className="text-left font-mono text-[11px] text-ink-500 lg:text-right"
-                    suppressHydrationWarning
-                  >
-                    {timeAgo(ticket.createdAt)}
-                  </span>
-                </div>
-              </Link>
-            ))}
+                </Link>
+              );
+            })}
           </div>
         </div>
       )}

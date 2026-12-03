@@ -21,6 +21,7 @@ import { AppShell } from "@/components/app-shell";
 import { StatusBadge } from "@/components/ui";
 import { TicketActions } from "@/components/ticket-actions";
 import { TicketChat, type ChatMember } from "@/components/ticket-chat";
+import { TicketTags } from "@/components/ticket-tags";
 import { formatDate, ticketNumber } from "@/lib/format";
 import { guildChannels, resolveMemberNames } from "@/lib/guild-lookup";
 import { requireSession } from "@/lib/session";
@@ -298,6 +299,13 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 <span className="font-mono text-[10px] text-ink-400">{ticket.channelId}</span>
               </DetailRow>
             </div>
+
+            <TicketTags
+              ticketId={ticket.id}
+              tags={config.tickets.tags}
+              selected={ticket.tags ?? []}
+              canEdit={staff && ticket.status === "open"}
+            />
 
             {threadUrl && (
               <a

@@ -14,15 +14,17 @@ import {
   Settings2,
   ShieldCheck,
   Sparkles,
+  Tags,
   Ticket,
 } from "lucide-react";
 import type { BotConfig } from "@shared/types";
 import { ChannelSelect, Field, RolePicker, Toggle, type ChannelOption, type RoleOption } from "./fields";
 import { PanelEditor } from "./panel-editor";
 import { CategoriesEditor } from "./categories-editor";
+import { TagsEditor } from "./tags-editor";
 import { WelcomeEditor } from "./welcome-editor";
 
-type Tab = "create" | "tickets" | "welcome" | "categories" | "general" | "roles";
+type Tab = "create" | "tickets" | "welcome" | "categories" | "tags" | "general" | "roles";
 
 export type EditorMode = "containers" | "config";
 
@@ -31,13 +33,14 @@ const TABS: { id: Tab; label: string; icon: typeof LayoutTemplate }[] = [
   { id: "tickets", label: "Tickets", icon: Ticket },
   { id: "welcome", label: "Welcome", icon: PartyPopper },
   { id: "categories", label: "Categories", icon: ListChecks },
+  { id: "tags", label: "Tags", icon: Tags },
   { id: "general", label: "General", icon: Settings2 },
   { id: "roles", label: "Roles & access", icon: ShieldCheck },
 ];
 
 const TAB_GROUPS: Record<EditorMode, Tab[]> = {
   containers: ["create", "tickets", "welcome"],
-  config: ["general", "categories", "roles"],
+  config: ["general", "categories", "tags", "roles"],
 };
 
 type Notice = { tone: "ok" | "error"; text: string } | null;
@@ -278,6 +281,8 @@ export function EditorWorkspace({
       {tab === "categories" && (
         <CategoriesEditor config={config} onChange={setConfig} channels={channels} roles={roles} />
       )}
+
+      {tab === "tags" && <TagsEditor config={config} onChange={setConfig} />}
 
       {tab === "general" && (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">

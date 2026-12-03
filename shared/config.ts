@@ -6,10 +6,13 @@ import {
   type BotConfig,
   type PanelBlock,
   type TicketCategory,
+  type TicketTag,
 } from "./types";
 
 const MAX_CATEGORIES = 20;
+const MAX_TAGS = 30;
 const MAX_BLOCKS = 20;
+const TAG_COLORS = ["#3291ff", "#23a55a", "#f0b232", "#ed4245", "#eb459e", "#9b59b6"];
 const CONFIG_COLLECTION = "config";
 const CONFIG_DOC_ID = "bot";
 
@@ -83,6 +86,20 @@ function normalizeCategory(input: unknown, index: number, usedIds: Set<string>):
     pingRoleIds: idList(raw.pingRoleIds),
     staffRoleIds: idList(raw.staffRoleIds),
     welcome: text(raw.welcome).slice(0, 1500),
+  };
+}
+
+function normalizeTag(input: unknown, index: number, usedIds: Set<string>): TicketTag {
+  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  let id = slug(raw.id ?? raw.label, `tag-${index + 1}`);
+  if (usedIds.has(id)) {
+    id = `${id}-${index + 1}`.slice(0, 40);
+  }
+  usedIds.add(id);
+  return {
+    id,
+    label: text(raw.label, `Tag ${index + 1}`).trim().slice(0, 40) || `Tag ${index + 1}`,
+    color: color(raw.color, TAG_COLORS[index % TAG_COLORS.length]),
   };
 }
 
@@ -174,6 +191,11 @@ export function normalizeConfig(input: unknown): BotConfig {
     .slice(0, MAX_CATEGORIES)
     .map((entry, index) => normalizeCategory(entry, index, usedIds));
 
+  const usedTagIds = new Set<string>();
+  const tags = (Array.isArray(rawTickets.tags) ? rawTickets.tags : fallback.tickets.tags)
+    .slice(0, MAX_TAGS)
+    .map((entry, index) => normalizeTag(entry, index, usedTagIds));
+
   const blocks = normalizeBlocks(rawPanel.blocks, fallback.panel.blocks);
   if (blocks.length === 0) {
     blocks.push({ type: "text", content: "## Support" }, {
@@ -224,6 +246,7 @@ export function normalizeConfig(input: unknown): BotConfig {
       maxOpenPerUser: clampInt(rawTickets.maxOpenPerUser, fallback.tickets.maxOpenPerUser, 1, 25),
       allowUserClose: rawTickets.allowUserClose !== false,
       categories,
+      tags,
     },
     panel: {
       accentColor: color(rawPanel.accentColor, fallback.panel.accentColor),

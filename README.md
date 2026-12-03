@@ -205,7 +205,8 @@ tickets pick up newly added metadata like tags.
 
 - **Create** — build a freeform one-off container with the same block types, choose a channel and
   press **Send container**. The draft is saved with the configuration, but it never changes the
-  ticket panel.
+  ticket panel. **Export .json** downloads the container, and **Import .json** replaces the draft
+  with a previously exported file (the file is validated and capped at 20 blocks).
 - **Tickets** — choose the panel channel, accent colour and an ordered list of blocks:
   - **Text display** — markdown (`## heading`, `**bold**`, `` `code` ``).
   - **Section** — text plus an uploaded picture or image URL.

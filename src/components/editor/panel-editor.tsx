@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
+  Download,
   Image as ImageIcon,
   Loader2,
   Minus,
@@ -13,6 +14,7 @@ import {
   Send,
   Trash2,
   Type,
+  Upload,
 } from "lucide-react";
 import type { BotConfig, PanelBlock, PanelConfig } from "@shared/types";
 import { ChannelSelect, Field, ImageInput, type ChannelOption } from "./fields";
@@ -59,6 +61,102 @@ function blockLabel(block: PanelBlock): string {
     case "select":
       return "Ticket dropdown";
   }
+}
+
+const MAX_IMPORT_BLOCKS = 20;
+const DEFAULT_ACCENT = "#3291ff";
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+/** Rebuilds a safe PanelBlock from untrusted JSON. */
+function parseBlock(input: unknown): PanelBlock | null {
+  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  switch (raw.type) {
+    case "text":
+      return { type: "text", content: text(raw.content).slice(0, 4000) };
+    case "separator":
+      return {
+        type: "separator",
+        spacing: raw.spacing === "large" ? "large" : "small",
+        divider: raw.divider !== false,
+      };
+    case "section": {
+      const thumbnail = text(raw.thumbnail).trim();
+      return {
+        type: "section",
+        content: text(raw.content).slice(0, 4000),
+        thumbnail: /^https?:\/\//i.test(thumbnail) ? thumbnail.slice(0, 500) : "",
+      };
+    }
+    case "gallery": {
+      const items = Array.isArray(raw.items) ? raw.items : [];
+      return {
+        type: "gallery",
+        items: items
+          .map((item) => {
+            const entry = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+            const url = text(entry.url).trim();
+            return {
+              url: /^https?:\/\//i.test(url) ? url.slice(0, 500) : "",
+              description: text(entry.description).slice(0, 200),
+            };
+          })
+          .filter((item) => item.url.length > 0)
+          .slice(0, 10),
+      };
+    }
+    case "select":
+    case "buttons": {
+      // "buttons" is accepted for files exported by older versions.
+      const categories = Array.isArray(raw.categories)
+        ? Array.from(
+            new Set(
+              raw.categories
+                .filter((entry): entry is string => typeof entry === "string")
+                .map((entry) => entry.trim())
+                .filter(Boolean),
+            ),
+          ).slice(0, 25)
+        : [];
+      return {
+        type: "select",
+        placeholder:
+          text(raw.placeholder).trim().slice(0, 150) || "Choose a ticket category…",
+        categories,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/** Accepts either a wrapper object or a bare `{ accentColor, blocks }` file. */
+function parseContainerFile(input: unknown): PanelConfig | null {
+  const source = Array.isArray(input)
+    ? input
+    : input && typeof input === "object" && Array.isArray((input as Record<string, unknown>).blocks)
+      ? ((input as Record<string, unknown>).blocks as unknown[])
+      : null;
+  if (!source) {
+    return null;
+  }
+  const blocks = source
+    .map(parseBlock)
+    .filter((block): block is PanelBlock => block !== null)
+    .slice(0, MAX_IMPORT_BLOCKS);
+  if (blocks.length === 0) {
+    return null;
+  }
+  const accent =
+    !Array.isArray(input) && input && typeof input === "object"
+      ? text((input as Record<string, unknown>).accentColor).trim()
+      : "";
+  const accentColor = /^#?[0-9a-fA-F]{6}$/.test(accent)
+    ? (accent.startsWith("#") ? accent : `#${accent}`).toLowerCase()
+    : DEFAULT_ACCENT;
+  return { accentColor, messageId: "", blocks };
 }
 
 function BlockIcon({ block }: { block: PanelBlock }) {
@@ -192,6 +290,7 @@ export function PanelEditor({
   const [sendChannelId, setSendChannelId] = useState("");
   const [sending, setSending] = useState(false);
   const [sendNotice, setSendNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [fileNotice, setFileNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   async function sendContainer() {
     if (!sendChannelId || sending) {
@@ -248,6 +347,64 @@ export function PanelEditor({
 
   function add(block: PanelBlock) {
     setBlocks([...panel.blocks, block]);
+  }
+
+  function exportContainer() {
+    const payload = {
+      type: "servans-container",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      accentColor: panel.accentColor,
+      blocks: panel.blocks,
+    };
+    const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `servans-container-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setFileNotice({
+      tone: "ok",
+      text: `Exported ${panel.blocks.length} block${panel.blocks.length === 1 ? "" : "s"}.`,
+    });
+  }
+
+  async function importContainer(file: File) {
+    setFileNotice(null);
+    try {
+      const parsed = parseContainerFile(JSON.parse(await file.text()));
+      if (!parsed) {
+        setFileNotice({
+          tone: "error",
+          text: "That file is not a valid container export — it has no usable blocks.",
+        });
+        return;
+      }
+      if (
+        !window.confirm(
+          `Replace the current container with the imported one (${parsed.blocks.length} block${
+            parsed.blocks.length === 1 ? "" : "s"
+          })?`,
+        )
+      ) {
+        return;
+      }
+      setPanel(parsed);
+      setFileNotice({
+        tone: "ok",
+        text: `Imported ${parsed.blocks.length} block${parsed.blocks.length === 1 ? "" : "s"}. Save to keep it.`,
+      });
+    } catch {
+      setFileNotice({
+        tone: "error",
+        text: "Could not read that file. Choose a valid container .json export.",
+      });
+    }
   }
 
   const addButtons = [
@@ -339,6 +496,46 @@ export function PanelEditor({
                 {sendNotice.text}
               </p>
             )}
+
+            <div className="mt-3 border-t border-white/[0.07] pt-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={exportContainer}
+                  disabled={panel.blocks.length === 0}
+                  className="btn-secondary h-8 px-2.5 text-xs"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export .json
+                </button>
+                <label className="btn-secondary h-8 cursor-pointer px-2.5 text-xs">
+                  <Upload className="h-3.5 w-3.5" /> Import .json
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    className="sr-only"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) {
+                        void importContainer(file);
+                      }
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+                <p className="text-[11px] text-ink-500">
+                  Back up a container or reuse it on another server.
+                </p>
+              </div>
+              {fileNotice && (
+                <p
+                  className={`mt-2 text-[11px] ${
+                    fileNotice.tone === "ok" ? "text-emerald-300" : "text-red-300"
+                  }`}
+                >
+                  {fileNotice.text}
+                </p>
+              )}
+            </div>
           </div>
         )}
 

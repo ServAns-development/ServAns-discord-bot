@@ -208,6 +208,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 participants={participants}
                 mentionNames={mentionNames}
                 channelNames={channelNames}
+                closeRequest={ticket.closeRequest}
               />
             ) : transcript ? (
               <div className="card overflow-hidden">
@@ -241,6 +242,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 participants={participants}
                 mentionNames={mentionNames}
                 channelNames={channelNames}
+                closeRequest={ticket.closeRequest}
               />
             )}
           </div>

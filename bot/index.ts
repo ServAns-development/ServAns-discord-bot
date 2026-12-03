@@ -24,6 +24,7 @@ import {
   closeTicket,
   createTicket,
   publishPanel,
+  recordTicketEvent,
   recordTicketMessage,
   ticketWebsiteUrl,
   TicketError,
@@ -341,8 +342,15 @@ async function handleCloseRequestDecision(
     return;
   }
 
+  const actorName = displayName(interaction);
   if (!accept) {
     await store.updateTicket(ticket.id, { closeRequest: null });
+    await recordTicketEvent(
+      ticket,
+      "close-request-denied",
+      actorName,
+      `Close request declined by ${actorName}.`,
+    );
     await interaction.editReply({
       flags: MessageFlags.IsComponentsV2,
       components: renderNotice(
@@ -375,10 +383,16 @@ async function handleCloseRequestDecision(
     allowedMentions: { parse: [] },
   });
   try {
+    await recordTicketEvent(
+      ticket,
+      "close-request-accepted",
+      actorName,
+      `Close request accepted by ${actorName}.`,
+    );
     await closeTicket({
       config,
       ticket,
-      actor: { id: interaction.user.id, name: displayName(interaction) },
+      actor: { id: interaction.user.id, name: actorName },
       reason: request.reason || "Closed after a staff close request",
     });
   } catch (error) {

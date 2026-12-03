@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Hash, Loader2, RefreshCw, Send } from "lucide-react";
+import {
+  BellRing,
+  Check,
+  Hash,
+  Loader2,
+  RefreshCw,
+  Send,
+  XCircle,
+} from "lucide-react";
 import type { TicketMessage } from "@shared/types";
 
 export type ChatMember = {
@@ -75,6 +83,28 @@ function formatTime(timestamp: number): string {
   });
 }
 
+function eventAppearance(kind: string): {
+  icon: typeof BellRing;
+  className: string;
+} {
+  if (kind === "close-request-denied") {
+    return {
+      icon: XCircle,
+      className: "border-white/10 bg-white/[0.04] text-ink-300",
+    };
+  }
+  if (kind === "close-request-accepted") {
+    return {
+      icon: Check,
+      className: "border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-200",
+    };
+  }
+  return {
+    icon: BellRing,
+    className: "border-amber-400/20 bg-amber-400/[0.06] text-amber-100",
+  };
+}
+
 /**
  * Looks at the text before the caret and finds an unfinished @name or #name
  * token. The token must start the line or follow whitespace so emails and
@@ -140,6 +170,7 @@ export function TicketChat({
   participants = [],
   mentionNames = {},
   channelNames = {},
+  closeRequest = null,
 }: {
   ticketId: string;
   messages: TicketMessage[];
@@ -149,6 +180,7 @@ export function TicketChat({
   participants?: ChatMember[];
   mentionNames?: Record<string, string>;
   channelNames?: Record<string, string>;
+  closeRequest?: { reason: string; requestedByName: string } | null;
 }) {
   const router = useRouter();
   const [content, setContent] = useState("");
@@ -376,62 +408,98 @@ export function TicketChat({
         ref={listRef}
         className="max-h-[520px] min-h-[240px] space-y-3 overflow-y-auto px-4 py-4"
       >
+        {closeRequest && !closed && (
+          <div className="rounded-lg border border-amber-400/20 bg-amber-400/[0.06] p-3">
+            <div className="flex items-center gap-2 text-xs font-medium text-amber-200">
+              <BellRing className="h-3.5 w-3.5" />
+              Close requested by {closeRequest.requestedByName}
+            </div>
+            <p className="mt-1 whitespace-pre-wrap break-words text-[11px] leading-5 text-amber-100/80">
+              {closeRequest.reason}
+            </p>
+            <p className="mt-1 text-[10px] text-amber-200/60">
+              The opener has Confirm close / Keep open buttons in the Discord thread.
+            </p>
+          </div>
+        )}
+
         {messages.length === 0 ? (
           <p className="py-10 text-center text-xs text-ink-500">
             No messages yet. Write the first message below.
           </p>
         ) : (
-          messages.map((message) => (
-            <div key={message.id} className="flex items-start gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={avatarFor(message)}
-                alt=""
-                className="mt-0.5 h-8 w-8 shrink-0 rounded-full border border-white/10 bg-ink-800"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-medium text-white">{message.authorName}</span>
-                  {message.staff && (
-                    <span className="badge border-emerald-400/20 bg-emerald-400/10 text-emerald-300">
-                      Staff
-                    </span>
-                  )}
-                  {message.source === "web" && (
-                    <span className="badge border-amber-400/20 bg-amber-400/10 text-amber-300">
-                      Website
-                    </span>
-                  )}
-                  <time
-                    className="text-[10px] text-ink-600"
-                    suppressHydrationWarning
+          messages.map((message) => {
+            if (message.event) {
+              const appearance = eventAppearance(message.event.kind);
+              const EventIcon = appearance.icon;
+              return (
+                <div key={message.id} className="flex justify-center py-1">
+                  <div
+                    className={`flex max-w-[95%] items-start gap-2 rounded-lg border px-3 py-2 text-[11px] leading-5 ${appearance.className}`}
                   >
-                    {formatTime(message.createdAt)}
-                  </time>
-                </div>
-                {message.content && (
-                  <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-6 text-ink-200">
-                    {renderContent(message.content, mentionNames, channelNames)}
-                  </p>
-                )}
-                {message.attachments.length > 0 && (
-                  <div className="mt-2 space-y-1">
-                    {message.attachments.map((attachment) => (
-                      <a
-                        key={attachment.url}
-                        href={attachment.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block truncate text-[11px] text-accent hover:underline"
-                      >
-                        📎 {attachment.name}
-                      </a>
-                    ))}
+                    <EventIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                      <time className="mt-0.5 block text-[10px] opacity-70" suppressHydrationWarning>
+                        {formatTime(message.createdAt)}
+                      </time>
+                    </div>
                   </div>
-                )}
+                </div>
+              );
+            }
+            return (
+              <div key={message.id} className="flex items-start gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={avatarFor(message)}
+                  alt=""
+                  className="mt-0.5 h-8 w-8 shrink-0 rounded-full border border-white/10 bg-ink-800"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-medium text-white">{message.authorName}</span>
+                    {message.staff && (
+                      <span className="badge border-emerald-400/20 bg-emerald-400/10 text-emerald-300">
+                        Staff
+                      </span>
+                    )}
+                    {message.source === "web" && (
+                      <span className="badge border-amber-400/20 bg-amber-400/10 text-amber-300">
+                        Website
+                      </span>
+                    )}
+                    <time
+                      className="text-[10px] text-ink-600"
+                      suppressHydrationWarning
+                    >
+                      {formatTime(message.createdAt)}
+                    </time>
+                  </div>
+                  {message.content && (
+                    <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-6 text-ink-200">
+                      {renderContent(message.content, mentionNames, channelNames)}
+                    </p>
+                  )}
+                  {message.attachments.length > 0 && (
+                    <div className="mt-2 space-y-1">
+                      {message.attachments.map((attachment) => (
+                        <a
+                          key={attachment.url}
+                          href={attachment.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block truncate text-[11px] text-accent hover:underline"
+                        >
+                          📎 {attachment.name}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 

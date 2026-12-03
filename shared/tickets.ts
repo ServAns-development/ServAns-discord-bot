@@ -1,6 +1,7 @@
 import type {
   BotConfig,
   TicketCategory,
+  TicketEventKind,
   TicketMessage,
   TicketRecord,
 } from "./types";
@@ -271,6 +272,37 @@ export async function recordTicketMessage(
   return record;
 }
 
+/**
+ * Adds a system event to the ticket conversation timeline (for example a
+ * close request or its outcome). Events are stored like messages so they show
+ * up on the website, in the transcript, and after a refresh.
+ */
+export async function recordTicketEvent(
+  ticket: TicketRecord,
+  kind: TicketEventKind,
+  actorName: string,
+  content: string,
+): Promise<void> {
+  const store = getStore();
+  await store.addMessage({
+    id: newTicketId(),
+    ticketId: ticket.id,
+    authorId: "system",
+    authorName: actorName,
+    authorAvatar: null,
+    staff: false,
+    bot: true,
+    content,
+    attachments: [],
+    createdAt: Date.now(),
+    source: "web",
+    event: { kind, actorName },
+  });
+  await store
+    .updateTicket(ticket.id, { messageCount: ticket.messageCount + 1 })
+    .catch((error) => console.error("[tickets] Could not update the message counter:", error));
+}
+
 export type WebMessageInput = {
   config: BotConfig;
   ticket: TicketRecord;
@@ -511,6 +543,12 @@ export async function requestTicketClose(
     ...ticket,
     closeRequest,
   };
+  await recordTicketEvent(
+    updated,
+    "close-request",
+    actor.name,
+    `Close requested by ${actor.name}: ${trimmed}`,
+  );
   await sendChannelMessage(ticket.channelId, {
     flags: MESSAGE_FLAG_COMPONENTS_V2,
     components: renderCloseRequestComponents(config, updated),

@@ -160,7 +160,8 @@ Change the four role lists under **Roles & access** in the config manager or in 
 - **Call for help** adds another member to the private thread and pings them. Called members can
   reply to the ticket even though they are not the claimer.
 - **Request close** sends the opener a container with the reason and **Confirm close** / **Keep
-  open** buttons. The ticket stays open until the opener confirms.
+  open** buttons. The ticket stays open until the opener confirms. The website conversation shows
+  a pending close-request banner and timeline entries for the request, its acceptance or its denial.
 - In the website chat box, **@** opens a member picker and **#** opens a channel picker. Selecting an
   entry inserts a real Discord mention, so the mentioned member is pinged in the thread. Arrow keys
   move through suggestions, Enter/Tab inserts and Escape closes the picker.

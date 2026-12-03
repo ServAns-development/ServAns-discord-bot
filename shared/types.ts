@@ -139,6 +139,18 @@ export type TicketAttachment = {
  * the private Discord thread by the bot; staff replies in that thread are
  * mirrored back here by the gateway process.
  */
+export type TicketEventKind =
+  | "close-request"
+  | "close-request-denied"
+  | "close-request-accepted";
+
+/** A ticket message that is really a timeline event, rendered without an avatar. */
+export type TicketEvent = {
+  kind: TicketEventKind;
+  /** Display name of the person who caused the event. */
+  actorName: string;
+};
+
 export type TicketMessage = {
   id: string;
   ticketId: string;
@@ -151,6 +163,7 @@ export type TicketMessage = {
   attachments: TicketAttachment[];
   createdAt: number;
   source: "web" | "discord";
+  event?: TicketEvent | null;
 };
 
 export type TranscriptMessage = {

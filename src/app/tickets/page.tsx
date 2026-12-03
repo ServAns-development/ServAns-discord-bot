@@ -32,9 +32,14 @@ export default async function TicketsPage() {
   const tickets = staff ? openTickets : openTickets.filter((ticket) => ticket.userId === user.id);
   const stats = staff ? computeStats(config, allTickets) : null;
   const readAt = staff ? await store.listReadAt(user.id, tickets.map((ticket) => ticket.id)) : {};
-  const unread = Object.fromEntries(
-    tickets.map((ticket) => [ticket.id, isTicketUnread(ticket, readAt[ticket.id], user.id)]),
-  );
+  const unread = staff
+    ? Object.fromEntries(
+        tickets.map((ticket) => [
+          ticket.id,
+          isTicketUnread(ticket, readAt[ticket.id], user.id),
+        ]),
+      )
+    : {};
 
   return (
     <AppShell user={user}>

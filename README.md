@@ -146,7 +146,7 @@ Change the four role lists under **Roles & access** in the config manager or in 
   transcript.
 - **Staff reply from the website only.** Messages staff type in a ticket thread are removed and they
   are told to use the dashboard. Website messages are relayed into the thread as
-  `<username>: <message>`.
+  `**<username>:** <message>`.
 - When a ticket opens, the bot pings the category roles in **New-ticket notifications** (or the
   transcript channel when that field is empty).
 - Staff **claim** a ticket from the dashboard (or `/claim`). Only the claimer is added to the private

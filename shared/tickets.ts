@@ -291,7 +291,7 @@ export async function postWebMessage(input: WebMessageInput): Promise<TicketMess
   const safeName = author.name.replace(/([*_`~|\\])/g, "\\$1");
   try {
     await sendChannelMessage(ticket.channelId, {
-      content: `${safeName}: ${content}`.slice(0, 2000),
+      content: `**${safeName}:** ${content}`.slice(0, 2000),
       allowed_mentions: { parse: [], users: mentionedUsers },
     });
   } catch (error) {

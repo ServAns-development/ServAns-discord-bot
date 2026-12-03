@@ -17,6 +17,7 @@ import {
   removeThreadMember,
   sendChannelMessage,
   sendTranscriptFile,
+  renderTranscriptContainer,
 } from "./discord";
 import {
   MESSAGE_FLAG_COMPONENTS_V2,
@@ -652,6 +653,12 @@ export async function closeTicket(input: CloseTicketInput): Promise<TicketRecord
       hasTranscript: true,
     })) ?? closing;
 
+  const transcriptContainer = renderTranscriptContainer(
+    config,
+    ticket,
+    actor.name,
+    closedAt,
+  );
   if (config.tickets.transcriptChannelId) {
     const filename = `ticket-${String(ticket.number).padStart(4, "0")}.html`;
     await sendTranscriptFile(
@@ -659,6 +666,7 @@ export async function closeTicket(input: CloseTicketInput): Promise<TicketRecord
       filename,
       html,
       `Ticket #${String(ticket.number).padStart(4, "0")} (${ticket.categoryLabel}) was closed by **${actor.name}**.`,
+      transcriptContainer,
     ).catch((error) => console.error("[tickets] Could not upload the transcript:", error));
   }
 

@@ -4,10 +4,6 @@
  * gateway connection lives in another container.
  */
 
-import type { BotConfig, TicketCategory } from "./types";
-import type { TicketRecord } from "./types";
-import { hexToInt } from "./panel";
-
 const API_BASE = "https://discord.com/api/v10";
 
 export class DiscordApiError extends Error {
@@ -292,82 +288,26 @@ export async function getChannelMessages(
   return collected;
 }
 
-/** Builds the Components V2 container for a transcript message. */
-export function renderTranscriptContainer(
-  config: BotConfig,
-  ticket: TicketRecord,
-  closedByName: string,
-  closedAt: number,
-): Record<string, unknown>[] {
-  const number = String(ticket.number).padStart(4, "0");
-  const category = config.tickets.categories.find(
-    (c): c is TicketCategory => c.id === ticket.categoryId,
-  );
-  const inner: Record<string, unknown>[] = [
-    {
-      type: 10, // TEXT_DISPLAY
-      content: `## Ticket #${number} · ${category?.label || "Uncategorized"}`,
-    },
-    {
-      type: 10, // TEXT_DISPLAY
-      content: `**Closed by** ${closedByName}`,
-    },
-    {
-      type: 10, // TEXT_DISPLAY
-      content: `**Closed at** <t:${Math.floor(closedAt / 1000)}:F>`,
-    },
-    {
-      type: 14, // SEPARATOR
-      divider: true,
-      spacing: 1,
-    },
-    {
-      type: 10, // TEXT_DISPLAY
-      content: `**Category** ${category?.label || "Uncategorized"}`,
-    },
-  ];
-  return [
-    {
-      type: 17, // CONTAINER
-      accent_color: hexToInt(config.panel.accentColor),
-      components: inner,
-    },
-  ];
-}
-
 /** Uploads a transcript to the configured transcript channel. */
 export async function sendTranscriptFile(
   channelId: string,
   filename: string,
   html: string,
   content: string,
-  transcriptContainer?: Record<string, unknown>[],
 ): Promise<void> {
   const token = botToken();
   if (!token) {
     throw new Error("DISCORD_TOKEN is not set");
   }
   const form = new FormData();
-  // Build the payload: use container if provided, otherwise fall back to plain content
-  if (transcriptContainer && transcriptContainer.length > 0) {
-    form.append(
-      "payload_json",
-      JSON.stringify({
-        allowed_mentions: { parse: [] },
-        components: transcriptContainer,
-        // Use the plain content as fallbacks in embed preview
-        content,
-      }),
-    );
-  } else {
-    form.append(
-      "payload_json",
-      JSON.stringify({
-        content,
-        allowed_mentions: { parse: [] },
-      }),
-    );
-  }
+  form.append(
+    "payload_json",
+    JSON.stringify({
+      content,
+      allowed_mentions: { parse: [] },
+      attachments: [{ id: 0, filename, description: "Ticket transcript" }],
+    }),
+  );
   form.append("files[0]", new Blob([html], { type: "text/html" }), filename);
   const response = await fetch(`${API_BASE}/channels/${channelId}/messages`, {
     method: "POST",

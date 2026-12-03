@@ -228,6 +228,22 @@ export async function listGuildMembers(
   return members;
 }
 
+/**
+ * Searches guild members by name/nickname. Used by the ticket composer to
+ * autocomplete @mentions. Requires the Server Members intent.
+ */
+export async function searchGuildMembers(
+  guildId: string,
+  query: string,
+  limit = 10,
+): Promise<DiscordMember[]> {
+  const params = new URLSearchParams({
+    query,
+    limit: String(Math.min(25, Math.max(1, limit))),
+  });
+  return discordRequest<DiscordMember[]>(`/guilds/${guildId}/members/search?${params.toString()}`);
+}
+
 /** Adds a user to a private thread so they can see and reply to it. */
 export async function addThreadMember(threadId: string, userId: string): Promise<void> {
   await discordRequest(`/channels/${threadId}/thread-members/${userId}`, { method: "PUT" });

@@ -18,8 +18,9 @@ import { formatDuration } from "@shared/stats";
 import { AppShell } from "@/components/app-shell";
 import { StatusBadge } from "@/components/ui";
 import { TicketActions } from "@/components/ticket-actions";
-import { TicketChat } from "@/components/ticket-chat";
+import { TicketChat, type ChatMember } from "@/components/ticket-chat";
 import { formatDate, ticketNumber } from "@/lib/format";
+import { guildChannels, resolveMemberNames } from "@/lib/guild-lookup";
 import { requireSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -61,6 +62,66 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const config = await readConfig();
   const transcript = ticket.hasTranscript ? await store.getTranscript(ticket.id) : null;
   const messages = await store.listMessages(ticket.id);
+
+  // Friendly names for @/# tokens in stored messages. Every author is known,
+  // plus the opener/claimer/current viewer; other mentioned members fall back
+  // to a generic label until they show up in the conversation.
+  const mentionNames: Record<string, string> = {};
+  for (const message of messages) {
+    mentionNames[message.authorId] = message.authorName;
+  }
+  mentionNames[ticket.userId] = ticket.username;
+  if (ticket.claimedBy) {
+    mentionNames[ticket.claimedBy] = ticket.claimedByName ?? "Staff";
+  }
+  mentionNames[user.id] = user.displayName;
+
+  const participants: ChatMember[] = [];
+  const participantIds = new Set<string>();
+  const candidateParticipants: ChatMember[] = [
+    { id: ticket.userId, name: ticket.username, username: ticket.username },
+    ...(ticket.claimedBy
+      ? [{ id: ticket.claimedBy, name: ticket.claimedByName ?? "Staff" }]
+      : []),
+    { id: user.id, name: user.displayName, username: user.username },
+  ];
+  for (const participant of candidateParticipants) {
+    if (!participantIds.has(participant.id)) {
+      participantIds.add(participant.id);
+      participants.push(participant);
+    }
+  }
+
+  const unknownMentionIds = new Set<string>();
+  for (const message of messages) {
+    for (const match of message.content.matchAll(/<@!?(\d+)>/g)) {
+      if (!mentionNames[match[1]]) {
+        unknownMentionIds.add(match[1]);
+      }
+    }
+  }
+  if (unknownMentionIds.size > 0) {
+    Object.assign(mentionNames, await resolveMemberNames(config, [...unknownMentionIds]));
+  }
+
+  const mentionedChannelIds = new Set<string>();
+  for (const message of messages) {
+    for (const match of message.content.matchAll(/<#(\d+)>/g)) {
+      mentionedChannelIds.add(match[1]);
+    }
+  }
+  const channelNames: Record<string, string> = {};
+  if (mentionedChannelIds.size > 0) {
+    try {
+      for (const channel of await guildChannels(config)) {
+        if (mentionedChannelIds.has(channel.id)) {
+          channelNames[channel.id] = channel.name;
+        }
+      }
+    } catch (error) {
+      console.error("[tickets] Could not resolve channel mentions:", error);
+    }
+  }
 
   const canStaffAct = staff && canStaffReply(ticket, user.id, user.roles, config);
   const canPost = owner || canStaffAct;
@@ -125,6 +186,9 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 canPost={canPost}
                 closed={false}
                 lockedReason={lockedReason}
+                participants={participants}
+                mentionNames={mentionNames}
+                channelNames={channelNames}
               />
             ) : transcript ? (
               <div className="card overflow-hidden">
@@ -155,6 +219,9 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 messages={messages}
                 canPost={false}
                 closed
+                participants={participants}
+                mentionNames={mentionNames}
+                channelNames={channelNames}
               />
             )}
           </div>

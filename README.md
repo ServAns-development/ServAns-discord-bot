@@ -149,10 +149,14 @@ Change the four role lists under **Roles & access** in the config manager or in 
 - When a ticket opens, the bot pings the category roles in **New-ticket notifications** (or the
   transcript channel when that field is empty).
 - Staff **claim** a ticket from the dashboard (or `/claim`). Only the claimer is added to the private
-  thread, so other staff cannot read it in Discord — they use the dashboard instead.
+  thread, so other staff cannot read it in Discord — they use the dashboard instead. The thread shows
+  **“<username> has claimed the ticket!”**.
 - The first staff website reply also claims an unclaimed ticket. After that, only the claimer may
   reply or close it; staff with a **strictly higher rank** (moderator < CEO < administrator) can step
   in.
+- In the website chat box, **@** opens a member picker and **#** opens a channel picker. Selecting an
+  entry inserts a real Discord mention, so the mentioned member is pinged in the thread. Arrow keys
+  move through suggestions, Enter/Tab inserts and Escape closes the picker.
 - **Close ticket** / `/close` asks for confirmation. The bot saves an HTML transcript from the
   website conversation, uploads it to the transcript channel (if configured) and deletes the thread.
 - `maxOpenPerUser` limits how many open tickets one user can have.

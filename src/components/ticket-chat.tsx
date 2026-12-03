@@ -2,8 +2,45 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, RefreshCw, Send } from "lucide-react";
+import { Hash, Loader2, RefreshCw, Send } from "lucide-react";
 import type { TicketMessage } from "@shared/types";
+
+export type ChatMember = {
+  id: string;
+  name: string;
+  username?: string;
+  avatar?: string | null;
+};
+
+type PickerKind = "user" | "channel";
+
+type PickerItem = {
+  id: string;
+  name: string;
+  username?: string;
+  avatar?: string | null;
+};
+
+type PickerState = {
+  kind: PickerKind;
+  query: string;
+  /** Index of the @ or # character in the textarea. */
+  start: number;
+  items: PickerItem[];
+  active: number;
+  loading: boolean;
+  error: string | null;
+};
+
+type MembersResponse = {
+  members?: { id: string; name: string; username: string; avatar: string | null }[];
+  error?: string;
+};
+
+type ChannelsResponse = {
+  channels?: { id: string; name: string }[];
+  error?: string;
+};
 
 function avatarFor(message: TicketMessage): string {
   if (message.authorAvatar) {
@@ -18,10 +55,79 @@ function avatarFor(message: TicketMessage): string {
   return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
 }
 
+function memberAvatar(id: string, avatar: string | null | undefined): string {
+  if (avatar) {
+    return `https://cdn.discordapp.com/avatars/${id}/${avatar}.png?size=32`;
+  }
+  let index = 0;
+  try {
+    index = Number((BigInt(id) >> 22n) % 6n);
+  } catch {
+    index = 0;
+  }
+  return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
+}
+
 function formatTime(timestamp: number): string {
   return new Date(timestamp).toLocaleString(undefined, {
     dateStyle: "medium",
     timeStyle: "short",
+  });
+}
+
+/**
+ * Looks at the text before the caret and finds an unfinished @name or #name
+ * token. The token must start the line or follow whitespace so emails and
+ * normal words do not open the picker.
+ */
+function detectToken(
+  value: string,
+  caret: number,
+): { kind: PickerKind; query: string; start: number } | null {
+  const before = value.slice(0, caret);
+  const match = /(^|\s)([@#])([^\s@#]*)$/.exec(before);
+  if (!match) {
+    return null;
+  }
+  const query = match[3] ?? "";
+  return {
+    kind: match[2] === "@" ? "user" : "channel",
+    query,
+    start: caret - query.length - 1,
+  };
+}
+
+function renderContent(
+  content: string,
+  mentionNames: Record<string, string>,
+  channelNames: Record<string, string>,
+): React.ReactNode[] {
+  return content.split(/(<@!?\d+>|<#\d+>)/g).map((part, index) => {
+    const userMatch = /^<@!?(\d+)>$/.exec(part);
+    if (userMatch) {
+      const name = mentionNames[userMatch[1]];
+      return (
+        <span
+          key={index}
+          className="rounded bg-accent/15 px-1 py-0.5 font-medium text-accent"
+        >
+          {name ? `@${name}` : "@user"}
+        </span>
+      );
+    }
+    const channelMatch = /^<#(\d+)>$/.exec(part);
+    if (channelMatch) {
+      const name = channelNames[channelMatch[1]];
+      return (
+        <span
+          key={index}
+          className="rounded bg-white/[0.08] px-1 py-0.5 font-medium text-ink-200"
+        >
+          #{name ?? "channel"}
+        </span>
+      );
+    }
+    return <span key={index}>{part}</span>;
   });
 }
 
@@ -31,19 +137,29 @@ export function TicketChat({
   canPost,
   closed,
   lockedReason = null,
+  participants = [],
+  mentionNames = {},
+  channelNames = {},
 }: {
   ticketId: string;
   messages: TicketMessage[];
   canPost: boolean;
   closed: boolean;
   lockedReason?: string | null;
+  participants?: ChatMember[];
+  mentionNames?: Record<string, string>;
+  channelNames?: Record<string, string>;
 }) {
   const router = useRouter();
   const [content, setContent] = useState("");
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [picker, setPicker] = useState<PickerState | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const participantsRef = useRef(participants);
+  participantsRef.current = participants;
 
   useEffect(() => {
     if (!listRef.current) return;
@@ -55,6 +171,85 @@ export function TicketChat({
     const timer = window.setInterval(() => router.refresh(), 15_000);
     return () => window.clearInterval(timer);
   }, [closed, router]);
+
+  const pickerKind = picker?.kind ?? null;
+  const pickerQuery = picker?.query ?? "";
+
+  useEffect(() => {
+    if (!pickerKind) return;
+    let cancelled = false;
+
+    async function load() {
+      if (pickerKind === "user" && !pickerQuery) {
+        const items: PickerItem[] = participantsRef.current.map((member) => ({
+          id: member.id,
+          name: member.name,
+          username: member.username,
+          avatar: member.avatar,
+        }));
+        if (!cancelled) {
+          setPicker((prev) =>
+            prev && prev.kind === "user"
+              ? { ...prev, items, loading: false, error: null, active: 0 }
+              : prev,
+          );
+        }
+        return;
+      }
+      try {
+        const url =
+          pickerKind === "user"
+            ? `/api/discord/members?q=${encodeURIComponent(pickerQuery)}`
+            : `/api/discord/channels?q=${encodeURIComponent(pickerQuery)}`;
+        const response = await fetch(url);
+        const data = (await response.json().catch(() => ({}))) as
+          | MembersResponse
+          | ChannelsResponse;
+        if (cancelled) return;
+        if (!response.ok) {
+          throw new Error(("error" in data && data.error) || "Could not load suggestions.");
+        }
+        const items: PickerItem[] =
+          pickerKind === "user"
+            ? ((data as MembersResponse).members ?? []).map((member) => ({
+                id: member.id,
+                name: member.name,
+                username: member.username,
+                avatar: member.avatar,
+              }))
+            : ((data as ChannelsResponse).channels ?? []).map((channel) => ({
+                id: channel.id,
+                name: channel.name,
+              }));
+        setPicker((prev) =>
+          prev && prev.kind === pickerKind
+            ? { ...prev, items, loading: false, error: null, active: 0 }
+            : prev,
+        );
+      } catch (loadError) {
+        if (cancelled) return;
+        setPicker((prev) =>
+          prev && prev.kind === pickerKind
+            ? {
+                ...prev,
+                items: [],
+                loading: false,
+                error:
+                  loadError instanceof Error
+                    ? loadError.message
+                    : "Could not load suggestions.",
+              }
+            : prev,
+        );
+      }
+    }
+
+    const timer = window.setTimeout(load, pickerQuery ? 180 : 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [pickerKind, pickerQuery]);
 
   async function send() {
     if (!content.trim() || sending) return;
@@ -72,11 +267,84 @@ export function TicketChat({
         return;
       }
       setContent("");
+      setPicker(null);
       router.refresh();
     } catch {
       setError("Could not reach the dashboard. Try again.");
     } finally {
       setSending(false);
+    }
+  }
+
+  function handleChange(event: React.ChangeEvent<HTMLTextAreaElement>) {
+    const value = event.target.value;
+    setContent(value);
+    const detected = detectToken(value, event.target.selectionStart ?? value.length);
+    if (!detected) {
+      setPicker(null);
+      return;
+    }
+    setPicker({
+      ...detected,
+      items: [],
+      active: 0,
+      loading: true,
+      error: null,
+    });
+  }
+
+  function moveActive(delta: number) {
+    setPicker((prev) => {
+      if (!prev || prev.items.length === 0) return prev;
+      const active = (prev.active + delta + prev.items.length) % prev.items.length;
+      return { ...prev, active };
+    });
+  }
+
+  function choose(item: PickerItem) {
+    if (!picker) return;
+    const caret = textareaRef.current?.selectionStart ?? content.length;
+    const insertion = picker.kind === "user" ? `<@${item.id}> ` : `<#${item.id}> `;
+    const next = content.slice(0, picker.start) + insertion + content.slice(caret);
+    const nextCaret = picker.start + insertion.length;
+    setContent(next);
+    setPicker(null);
+    window.requestAnimationFrame(() => {
+      const element = textareaRef.current;
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(nextCaret, nextCaret);
+    });
+  }
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (picker) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setPicker(null);
+        return;
+      }
+      if (picker.items.length > 0) {
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          moveActive(1);
+          return;
+        }
+        if (event.key === "ArrowUp") {
+          event.preventDefault();
+          moveActive(-1);
+          return;
+        }
+        if (event.key === "Enter" || event.key === "Tab") {
+          event.preventDefault();
+          choose(picker.items[picker.active] ?? picker.items[0]);
+          return;
+        }
+      }
+    }
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void send();
     }
   }
 
@@ -143,7 +411,7 @@ export function TicketChat({
                 </div>
                 {message.content && (
                   <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-6 text-ink-200">
-                    {message.content}
+                    {renderContent(message.content, mentionNames, channelNames)}
                   </p>
                 )}
                 {message.attachments.length > 0 && (
@@ -169,19 +437,91 @@ export function TicketChat({
 
       {canPost ? (
         <div className="border-t border-white/[0.07] p-3">
-          <textarea
-            className="textarea min-h-[84px]"
-            placeholder="Write a message… (Enter to send, Shift+Enter for a new line)"
-            value={content}
-            maxLength={2000}
-            onChange={(event) => setContent(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                void send();
-              }
-            }}
-          />
+          <div className="relative">
+            {picker && (
+              <div className="absolute bottom-full left-0 right-0 z-20 mb-2 overflow-hidden rounded-lg border border-white/10 bg-ink-900 shadow-2xl">
+                <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2">
+                  <span className="text-[10px] font-medium uppercase tracking-wider text-ink-500">
+                    {picker.kind === "user" ? "Mention a member" : "Link a channel"}
+                  </span>
+                  {picker.loading && (
+                    <Loader2 className="h-3 w-3 animate-spin text-ink-500" />
+                  )}
+                </div>
+                <div className="max-h-56 overflow-y-auto p-1">
+                  {picker.items.map((item, index) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        choose(item);
+                      }}
+                      onMouseEnter={() =>
+                        setPicker((prev) =>
+                          prev && prev.kind === picker.kind ? { ...prev, active: index } : prev,
+                        )
+                      }
+                      className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors ${
+                        index === picker.active
+                          ? "bg-white/[0.08] text-white"
+                          : "text-ink-300 hover:bg-white/[0.05]"
+                      }`}
+                    >
+                      {picker.kind === "user" ? (
+                        <>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={memberAvatar(item.id, item.avatar)}
+                            alt=""
+                            className="h-5 w-5 shrink-0 rounded-full border border-white/10"
+                          />
+                          <span className="truncate font-medium">{item.name}</span>
+                          {item.username && item.username !== item.name && (
+                            <span className="truncate text-[10px] text-ink-500">
+                              @{item.username}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <Hash className="h-3.5 w-3.5 shrink-0 text-ink-500" />
+                          <span className="truncate font-medium">{item.name}</span>
+                        </>
+                      )}
+                    </button>
+                  ))}
+                  {!picker.loading && picker.items.length === 0 && !picker.error && (
+                    <p className="px-2 py-3 text-center text-[11px] text-ink-500">
+                      {picker.query
+                        ? `No ${picker.kind === "user" ? "members" : "channels"} match “${picker.query}”.`
+                        : picker.kind === "user"
+                          ? "Start typing a name to search members."
+                          : "No channels found."}
+                    </p>
+                  )}
+                </div>
+                {picker.error && (
+                  <p className="border-t border-white/[0.07] px-3 py-2 text-[11px] text-red-300">
+                    {picker.error}
+                  </p>
+                )}
+                <p className="border-t border-white/[0.07] px-3 py-1.5 text-[10px] text-ink-600">
+                  ↑↓ to move · Enter to insert · Esc to close
+                </p>
+              </div>
+            )}
+            <textarea
+              ref={textareaRef}
+              className="textarea min-h-[84px]"
+              placeholder="Write a message… Use @ to mention someone and # to link a channel. Enter to send, Shift+Enter for a new line."
+              value={content}
+              maxLength={2000}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              onBlur={() => setPicker(null)}
+            />
+          </div>
           <div className="mt-2 flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] text-ink-600">{content.length}/2000</span>
             <button

@@ -282,10 +282,16 @@ export async function postWebMessage(input: WebMessageInput): Promise<TicketMess
   if (!content) {
     throw new TicketError("empty", "Write a message before sending.");
   }
+  // Website users pick people/channels from the composer, which inserts the
+  // Discord syntax (<@id> / <#id>). Explicitly allow those user pings while
+  // keeping @everyone, @here and role pings disabled.
+  const mentionedUsers = Array.from(
+    new Set(Array.from(content.matchAll(/<@!?(\d+)>/g), (match) => match[1])),
+  );
   try {
     await sendChannelMessage(ticket.channelId, {
       content: `**${author.name}** · via website\n${content}`.slice(0, 2000),
-      allowed_mentions: { parse: [] },
+      allowed_mentions: { parse: [], users: mentionedUsers },
     });
   } catch (error) {
     // Keep the website conversation working even if Discord is temporarily
@@ -304,6 +310,15 @@ export async function postWebMessage(input: WebMessageInput): Promise<TicketMess
     createdAt: Date.now(),
     source: "web",
   });
+}
+
+/** Announces a new claim in the ticket thread without pinging anyone. */
+async function announceClaim(threadId: string, name: string): Promise<void> {
+  const safeName = name.replace(/([*_`~|\\])/g, "\\$1");
+  await sendChannelMessage(threadId, {
+    content: `✅ **${safeName}** has claimed the ticket!`.slice(0, 2000),
+    allowed_mentions: { parse: [] },
+  }).catch((error) => console.error("[tickets] Could not announce the claim:", error));
 }
 
 export async function claimTicket(
@@ -337,6 +352,7 @@ export async function claimTicket(
   // Only the claimer is added to the private thread; other staff reply from
   // the dashboard instead.
   await addMemberToThread(ticket.channelId, actor.id);
+  await announceClaim(ticket.channelId, actor.name);
   await refreshTicketMessage(config, updated).catch(() => undefined);
   return updated;
 }

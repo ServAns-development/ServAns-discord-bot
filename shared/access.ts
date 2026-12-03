@@ -73,7 +73,7 @@ export function staffRank(roles: string[], config: BotConfig): number {
  * Whether a staff member may reply to (or close) a ticket. Unclaimed tickets
  * are open to any staff member; once claimed, only the claimer and staff with
  * a strictly higher rank may act. Legacy tickets with no stored claimer rank
- * stay claimer-only.
+ * are treated as rank 0 so any staff member can still step in.
  */
 export function canStaffReply(
   ticket: Pick<TicketRecord, "claimedBy" | "claimedByRank">,
@@ -87,10 +87,7 @@ export function canStaffReply(
   if (ticket.claimedBy === actorId) {
     return true;
   }
-  if (ticket.claimedByRank == null) {
-    return false;
-  }
-  return staffRank(roles, config) > ticket.claimedByRank;
+  return staffRank(roles, config) > (ticket.claimedByRank ?? 0);
 }
 
 /** Every role that can see and handle any ticket. */

@@ -101,7 +101,7 @@ export type TicketRecord = {
   /**
    * Staff rank of the claimer at claim time. Higher-ranked staff may still
    * reply to a claimed ticket; legacy tickets without this value are treated
-   * as claimer-only.
+   * as rank 0 so any staff member can step in.
    */
   claimedByRank: number | null;
   status: TicketStatus;

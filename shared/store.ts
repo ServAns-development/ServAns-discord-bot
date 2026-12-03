@@ -1,8 +1,18 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { TicketMessage, TicketRecord } from "./types";
+import type { TicketMessage, TicketRecord, TicketStatus } from "./types";
 import { getMongoDb } from "./mongo";
+
+export type TicketFilter = {
+  status?: TicketStatus;
+  hasTranscript?: boolean;
+};
+
+export type TicketPageOptions = TicketFilter & {
+  limit: number;
+  offset: number;
+};
 
 export type TicketStore = {
   readonly kind: "file" | "mongo";
@@ -12,6 +22,8 @@ export type TicketStore = {
   updateTicket(id: string, patch: Partial<TicketRecord>): Promise<TicketRecord | null>;
   getTicket(id: string): Promise<TicketRecord | null>;
   listTickets(): Promise<TicketRecord[]>;
+  countTickets(filter?: TicketFilter): Promise<number>;
+  listTicketsPage(options: TicketPageOptions): Promise<TicketRecord[]>;
   findOpenForUser(guildId: string, userId: string): Promise<TicketRecord[]>;
   addMessage(message: TicketMessage): Promise<void>;
   listMessages(ticketId: string): Promise<TicketMessage[]>;
@@ -21,6 +33,12 @@ export type TicketStore = {
 
 export function newTicketId(): string {
   return randomUUID();
+}
+
+function matchesFilter(ticket: TicketRecord, filter: TicketFilter): boolean {
+  if (filter.status && ticket.status !== filter.status) return false;
+  if (filter.hasTranscript && !ticket.hasTranscript) return false;
+  return true;
 }
 
 function dataDir(): string {
@@ -153,6 +171,20 @@ class FileStore implements TicketStore {
       .map((ticket) => structuredClone(ticket));
   }
 
+  async countTickets(filter: TicketFilter = {}): Promise<number> {
+    const data = await this.readData();
+    return data.tickets.filter((ticket) => matchesFilter(ticket, filter)).length;
+  }
+
+  async listTicketsPage({ limit, offset, ...filter }: TicketPageOptions): Promise<TicketRecord[]> {
+    const data = await this.readData();
+    return data.tickets
+      .filter((ticket) => matchesFilter(ticket, filter))
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(offset, offset + limit)
+      .map((ticket) => structuredClone(ticket));
+  }
+
   async findOpenForUser(guildId: string, userId: string): Promise<TicketRecord[]> {
     const data = await this.readData();
     return data.tickets
@@ -214,6 +246,8 @@ class MongoStore implements TicketStore {
       db.collection("tickets").createIndex({ id: 1 }, { unique: true }),
       db.collection("tickets").createIndex({ guildId: 1, userId: 1, status: 1 }),
       db.collection("tickets").createIndex({ createdAt: -1 }),
+      db.collection("tickets").createIndex({ status: 1, createdAt: -1 }),
+      db.collection("tickets").createIndex({ hasTranscript: 1, createdAt: -1 }),
       db.collection("ticket_messages").createIndex({ ticketId: 1, createdAt: 1 }),
     ]);
   }
@@ -256,6 +290,29 @@ class MongoStore implements TicketStore {
       .collection("tickets")
       .find({}, { projection: { _id: 0 } })
       .sort({ createdAt: -1 })
+      .toArray()) as TicketRecord[];
+  }
+
+  private filterQuery({ status, hasTranscript }: TicketFilter): Record<string, unknown> {
+    const query: Record<string, unknown> = {};
+    if (status) query.status = status;
+    if (hasTranscript) query.hasTranscript = true;
+    return query;
+  }
+
+  async countTickets(filter: TicketFilter = {}): Promise<number> {
+    const db = await this.db();
+    return db.collection("tickets").countDocuments(this.filterQuery(filter));
+  }
+
+  async listTicketsPage({ limit, offset, ...filter }: TicketPageOptions): Promise<TicketRecord[]> {
+    const db = await this.db();
+    return (await db
+      .collection("tickets")
+      .find(this.filterQuery(filter), { projection: { _id: 0 } })
+      .sort({ createdAt: -1 })
+      .skip(offset)
+      .limit(limit)
       .toArray()) as TicketRecord[];
   }
 

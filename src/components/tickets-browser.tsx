@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, Ticket as TicketIcon } from "lucide-react";
 import type { TicketCategory, TicketRecord, TicketTag } from "@shared/types";
 import { ticketNumber, timeAgo } from "@/lib/format";
 import { StatusBadge } from "@/components/ui";
+import { Pagination } from "@/components/pagination";
 
 type StatusFilter = "all" | "unclaimed" | "claimed" | "yours";
+
+const PAGE_SIZE = 10;
 
 function chipStyle(color: string): React.CSSProperties {
   return {
@@ -41,7 +44,13 @@ export function TicketsBrowser({
   const [category, setCategory] = useState("all");
   const [tagFilter, setTagFilter] = useState("all");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const tagById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags]);
+
+  // Any filter change puts the list back on the first page.
+  useEffect(() => {
+    setPage(1);
+  }, [status, category, tagFilter, query]);
 
   const filtered = useMemo(() => {
     const search = query.trim().toLowerCase();
@@ -72,6 +81,11 @@ export function TicketsBrowser({
       return true;
     });
   }, [tickets, status, category, tagFilter, query, currentUserId, staff, tagById]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const visible = filtered.slice(start, start + PAGE_SIZE);
 
   return (
     <div className="space-y-4">
@@ -159,7 +173,7 @@ export function TicketsBrowser({
             <span className="text-right">Created</span>
           </div>
           <div className="divide-y divide-white/[0.05]">
-            {filtered.map((ticket) => {
+            {visible.map((ticket) => {
               const ticketTags = (ticket.tags ?? [])
                 .map((id) => tagById.get(id))
                 .filter((tag): tag is TicketTag => Boolean(tag));
@@ -220,6 +234,15 @@ export function TicketsBrowser({
               );
             })}
           </div>
+          {totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] px-4 py-3">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-ink-500">
+                Showing {start + 1}–{Math.min(start + PAGE_SIZE, filtered.length)} of{" "}
+                {filtered.length}
+              </span>
+              <Pagination page={currentPage} totalPages={totalPages} onChange={setPage} />
+            </div>
+          )}
         </div>
       )}
     </div>

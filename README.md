@@ -169,7 +169,7 @@ Change the four role lists under **Roles & access** in the config manager or in 
   website conversation, uploads it to the transcript channel (if configured) and deletes the thread.
 - Closed tickets leave the **Tickets** list and appear on **Transcripts** instead.
 - The Tickets list can be filtered with **All**, **Unclaimed**, **Claimed** and **Yours** (tickets
-  you claimed as staff).
+  you claimed as staff). Long lists are split into pages of 10.
 - `maxOpenPerUser` limits how many open tickets one user can have.
 - `allowUserClose` lets the ticket opener close their own ticket from the website.
 
@@ -191,9 +191,10 @@ joins, so **Server Members Intent** must be enabled in the Discord developer por
 ### Transcripts
 
 `/transcripts` lists every closed ticket with a saved transcript, including who claimed it, its tags
-and the close reason. Open one to read it in the dashboard or download the HTML. The opener can also
-download their own ticket transcript. Transcripts are rebuilt from the stored conversation on view,
-so older tickets pick up newly added metadata like tags.
+and the close reason. The list is paginated (15 per page) and only that page is fetched from the
+database. Open one to read it in the dashboard or download the HTML. The opener can also download
+their own ticket transcript. Transcripts are rebuilt from the stored conversation on view, so older
+tickets pick up newly added metadata like tags.
 
 ---
 

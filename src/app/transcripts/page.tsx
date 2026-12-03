@@ -4,12 +4,15 @@ import { readConfig } from "@shared/config";
 import { getStore } from "@shared/store";
 import type { TicketTag } from "@shared/types";
 import { AppShell } from "@/components/app-shell";
+import { Pagination } from "@/components/pagination";
 import { PageHeader } from "@/components/ui";
 import { formatDate, ticketNumber } from "@/lib/format";
 import { requireTicketStaff } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Transcripts" };
+
+const PAGE_SIZE = 15;
 
 function chipStyle(color: string): React.CSSProperties {
   return {
@@ -19,12 +22,27 @@ function chipStyle(color: string): React.CSSProperties {
   };
 }
 
-export default async function TranscriptsPage() {
+export default async function TranscriptsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string | string[] }>;
+}) {
   const user = await requireTicketStaff();
   const config = await readConfig();
   const store = getStore();
   await store.init();
-  const tickets = (await store.listTickets()).filter((ticket) => ticket.hasTranscript);
+
+  const rawPage = (await searchParams)?.page;
+  const requested = Number.parseInt(Array.isArray(rawPage) ? (rawPage[0] ?? "") : (rawPage ?? ""), 10);
+  const total = await store.countTickets({ hasTranscript: true });
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Number.isFinite(requested) ? Math.min(Math.max(requested, 1), totalPages) : 1;
+  const offset = (page - 1) * PAGE_SIZE;
+  const tickets = await store.listTicketsPage({
+    hasTranscript: true,
+    limit: PAGE_SIZE,
+    offset,
+  });
   const tagById = new Map(config.tickets.tags.map((tag) => [tag.id, tag]));
 
   return (
@@ -127,6 +145,18 @@ export default async function TranscriptsPage() {
                 );
               })}
             </div>
+            {totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] px-4 py-3">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-ink-500">
+                  Showing {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total} transcripts
+                </span>
+                <Pagination
+                  page={page}
+                  totalPages={totalPages}
+                  basePath="/transcripts?page="
+                />
+              </div>
+            )}
           </div>
         )}
       </div>

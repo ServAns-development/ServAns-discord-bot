@@ -79,6 +79,8 @@ export type BotConfig = {
   roles: RolesConfig;
   tickets: TicketsConfig;
   panel: PanelConfig;
+  /** Draft container used by the Container editor's Create tab. */
+  customPanel: PanelConfig;
   welcome: WelcomeConfig;
 };
 
@@ -262,6 +264,17 @@ export const DEFAULT_CONFIG: BotConfig = {
         type: "select",
         placeholder: "Choose a ticket category…",
         categories: [],
+      },
+    ],
+  },
+  customPanel: {
+    accentColor: "#3291ff",
+    messageId: "",
+    blocks: [
+      { type: "text", content: "## New container" },
+      {
+        type: "text",
+        content: "Write anything you want here, then send it to a channel.",
       },
     ],
   },

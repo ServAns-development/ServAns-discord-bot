@@ -161,6 +161,9 @@ export function normalizeConfig(input: unknown): BotConfig {
     unknown
   >;
   const rawPanel = (raw.panel && typeof raw.panel === "object" ? raw.panel : {}) as Record<string, unknown>;
+  const rawCustom = (raw.customPanel && typeof raw.customPanel === "object"
+    ? raw.customPanel
+    : {}) as Record<string, unknown>;
   const rawWelcome = (raw.welcome && typeof raw.welcome === "object" ? raw.welcome : {}) as Record<
     string,
     unknown
@@ -181,6 +184,11 @@ export function normalizeConfig(input: unknown): BotConfig {
   }
   if (!blocks.some((block) => block.type === "text")) {
     blocks.unshift({ type: "text", content: "## Support" });
+  }
+
+  const customBlocks = normalizeBlocks(rawCustom.blocks, fallback.customPanel.blocks);
+  if (customBlocks.length === 0) {
+    customBlocks.push({ type: "text", content: "## New container" });
   }
 
   const welcomeBlocks = normalizeBlocks(rawWelcome.blocks, fallback.welcome.blocks).filter(
@@ -224,6 +232,11 @@ export function normalizeConfig(input: unknown): BotConfig {
         : "",
       blocks,
     },
+    customPanel: {
+      accentColor: color(rawCustom.accentColor, fallback.customPanel.accentColor),
+      messageId: "",
+      blocks: customBlocks,
+    },
     welcome: {
       enabled: rawWelcome.enabled === true,
       channelId: /^\d{5,25}$/.test(text(rawWelcome.channelId).trim())
@@ -236,9 +249,9 @@ export function normalizeConfig(input: unknown): BotConfig {
 
   // The select menu must only reference real categories (an empty list means
   // "show every category").
-  for (const block of config.panel.blocks) {
+  const ids = new Set(categories.map((category) => category.id));
+  for (const block of [...config.panel.blocks, ...config.customPanel.blocks]) {
     if (block.type === "select") {
-      const ids = new Set(categories.map((category) => category.id));
       block.categories = block.categories.filter((id) => ids.has(id));
     }
   }

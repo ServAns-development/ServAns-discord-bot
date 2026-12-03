@@ -13,6 +13,7 @@ import {
   Send,
   Settings2,
   ShieldCheck,
+  Sparkles,
   Ticket,
 } from "lucide-react";
 import type { BotConfig } from "@shared/types";
@@ -21,12 +22,13 @@ import { PanelEditor } from "./panel-editor";
 import { CategoriesEditor } from "./categories-editor";
 import { WelcomeEditor } from "./welcome-editor";
 
-type Tab = "container" | "welcome" | "categories" | "general" | "roles";
+type Tab = "create" | "tickets" | "welcome" | "categories" | "general" | "roles";
 
 export type EditorMode = "containers" | "config";
 
 const TABS: { id: Tab; label: string; icon: typeof LayoutTemplate }[] = [
-  { id: "container", label: "Container", icon: LayoutTemplate },
+  { id: "create", label: "Create", icon: Sparkles },
+  { id: "tickets", label: "Tickets", icon: Ticket },
   { id: "welcome", label: "Welcome", icon: PartyPopper },
   { id: "categories", label: "Categories", icon: ListChecks },
   { id: "general", label: "General", icon: Settings2 },
@@ -34,7 +36,7 @@ const TABS: { id: Tab; label: string; icon: typeof LayoutTemplate }[] = [
 ];
 
 const TAB_GROUPS: Record<EditorMode, Tab[]> = {
-  containers: ["container", "welcome"],
+  containers: ["create", "tickets", "welcome"],
   config: ["general", "categories", "roles"],
 };
 
@@ -58,7 +60,7 @@ export function EditorWorkspace({
   const isConfig = mode === "config";
   const [config, setConfig] = useState<BotConfig>(initialConfig);
   const [saved, setSaved] = useState(JSON.stringify(initialConfig));
-  const [tab, setTab] = useState<Tab>(isConfig ? "general" : "container");
+  const [tab, setTab] = useState<Tab>(isConfig ? "general" : "create");
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
@@ -169,7 +171,7 @@ export function EditorWorkspace({
           <p className="mt-1 max-w-2xl text-sm text-ink-400">
             {isConfig
               ? "Manage server settings, ticket categories, roles and dashboard access."
-              : "Design the ticket panel and welcome container, then publish or send them to Discord."}{" "}
+              : "Create one-off containers, design the ticket panel and welcome message, then send them to Discord."}{" "}
             Everything is stored in <code className="kbd">MongoDB</code>.
           </p>
         </div>
@@ -194,7 +196,7 @@ export function EditorWorkspace({
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             Save
           </button>
-          {!isConfig && (
+          {!isConfig && tab === "tickets" && (
             <button
               type="button"
               onClick={publish}
@@ -261,8 +263,12 @@ export function EditorWorkspace({
         )}
       </div>
 
-      {tab === "container" && (
-        <PanelEditor config={config} onChange={setConfig} channels={channels} />
+      {tab === "create" && (
+        <PanelEditor mode="create" config={config} onChange={setConfig} channels={channels} />
+      )}
+
+      {tab === "tickets" && (
+        <PanelEditor mode="tickets" config={config} onChange={setConfig} channels={channels} />
       )}
 
       {tab === "welcome" && (

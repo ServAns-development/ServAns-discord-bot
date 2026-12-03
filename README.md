@@ -105,7 +105,7 @@ IDs. The dashboard can also list the guild's channels and roles once `DISCORD_TO
 
 ### 4. Publish the panel
 
-Open `/editor`, choose the panel channel in **Container**, adjust the container, then press
+Open `/editor`, choose **Tickets**, pick the panel channel, adjust the container, then press
 **Publish panel**. The bot posts the panel in that channel. Publishing again edits the same message,
 so you do not create duplicates. Categories and server settings live in the separate `/config`
 manager.
@@ -186,23 +186,23 @@ dashboard or download the HTML. The opener can also download their own ticket tr
 
 ## Container editor
 
-`/editor` is a visual editor for Discord Components V2 containers:
+`/editor` has three container tabs:
 
-- **Container** — choose the channel the panel is sent to, the accent colour and an ordered list
-  of blocks:
+- **Create** — build a freeform one-off container with the same block types, choose a channel and
+  press **Send container**. The draft is saved with the configuration, but it never changes the
+  ticket panel.
+- **Tickets** — choose the panel channel, accent colour and an ordered list of blocks:
   - **Text display** — markdown (`## heading`, `**bold**`, `` `code` ``).
   - **Section** — text plus an uploaded picture or image URL.
   - **Separator** — small/large spacing, optional divider line.
   - **Media gallery** — up to 10 uploaded pictures or image URLs with alt text.
   - **Ticket dropdown** — which categories appear, or leave empty to include all.
+  **Publish panel** saves and sends (or edits) the ticket message.
 - **Welcome** — enable the join message, choose its channel, accent and blocks.
-
-The Container tab also has **Send a one-off copy**, which posts the current container to any text
-channel without changing the saved panel. This is handy for announcements and custom posts.
 
 Images are uploaded from the editor and stored in MongoDB, so they work on Vercel and stay available
 to Discord. The live preview mirrors Discord's Components V2 layout. Press **Save** (`Ctrl/Cmd + S`)
-to store the configuration in MongoDB, or **Publish panel** to save and send/edit the panel message.
+to store the configuration in MongoDB.
 
 ## Config manager
 

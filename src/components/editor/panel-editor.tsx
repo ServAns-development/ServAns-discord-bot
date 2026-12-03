@@ -14,7 +14,7 @@ import {
   Trash2,
   Type,
 } from "lucide-react";
-import type { BotConfig, PanelBlock } from "@shared/types";
+import type { BotConfig, PanelBlock, PanelConfig } from "@shared/types";
 import { ChannelSelect, Field, ImageInput, type ChannelOption } from "./fields";
 
 function escapeHtml(value: string): string {
@@ -77,18 +77,28 @@ function BlockIcon({ block }: { block: PanelBlock }) {
   }
 }
 
-function PanelPreview({ config }: { config: BotConfig }) {
+function PanelPreview({
+  config,
+  panel,
+  mode,
+}: {
+  config: BotConfig;
+  panel: PanelConfig;
+  mode: "tickets" | "create";
+}) {
   return (
     <div className="overflow-hidden rounded-lg bg-[#313338] p-3">
       <div className="mb-2 flex items-center gap-2 px-1">
         <span className="h-2 w-2 rounded-full bg-[#ed4245]" />
         <span className="h-2 w-2 rounded-full bg-[#f0b232]" />
         <span className="h-2 w-2 rounded-full bg-[#23a55a]" />
-        <span className="ml-2 text-[10px] text-[#949ba4]"># support · Discord preview</span>
+        <span className="ml-2 text-[10px] text-[#949ba4]">
+          {mode === "create" ? "# announcements" : "# support"} · Discord preview
+        </span>
       </div>
-      <div className="rounded-md border-l-[3px] bg-[#2b2d31] p-4" style={{ borderLeftColor: config.panel.accentColor }}>
+      <div className="rounded-md border-l-[3px] bg-[#2b2d31] p-4" style={{ borderLeftColor: panel.accentColor }}>
         <div className="space-y-2.5">
-          {config.panel.blocks.map((block, index) => {
+          {panel.blocks.map((block, index) => {
             if (block.type === "text") {
               return (
                 <div
@@ -158,7 +168,9 @@ function PanelPreview({ config }: { config: BotConfig }) {
         </div>
       </div>
       <p className="mt-2 px-1 text-[10px] text-[#949ba4]">
-        The dropdown opens a private thread. The opener chats there; staff answer from the website.
+        {mode === "create"
+          ? "Send this container to any text channel. It is a one-off message and does not change the ticket panel."
+          : "The dropdown opens a private thread. The opener chats there; staff answer from the website."}
       </p>
     </div>
   );
@@ -168,11 +180,15 @@ export function PanelEditor({
   config,
   onChange,
   channels,
+  mode = "tickets",
 }: {
   config: BotConfig;
   onChange: (config: BotConfig) => void;
   channels: ChannelOption[];
+  mode?: "tickets" | "create";
 }) {
+  const isCreate = mode === "create";
+  const panel = isCreate ? config.customPanel : config.panel;
   const [sendChannelId, setSendChannelId] = useState("");
   const [sending, setSending] = useState(false);
   const [sendNotice, setSendNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -187,7 +203,10 @@ export function PanelEditor({
       const response = await fetch("/api/panel/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config, channelId: sendChannelId }),
+        body: JSON.stringify({
+          config: { ...config, panel: config.customPanel },
+          channelId: sendChannelId,
+        }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
@@ -202,25 +221,33 @@ export function PanelEditor({
     }
   }
 
+  function setPanel(next: PanelConfig) {
+    if (isCreate) {
+      onChange({ ...config, customPanel: next });
+    } else {
+      onChange({ ...config, panel: next });
+    }
+  }
+
   function setBlocks(blocks: PanelBlock[]) {
-    onChange({ ...config, panel: { ...config.panel, blocks } });
+    setPanel({ ...panel, blocks });
   }
 
   function updateBlock(index: number, block: PanelBlock) {
-    setBlocks(config.panel.blocks.map((entry, entryIndex) => (entryIndex === index ? block : entry)));
+    setBlocks(panel.blocks.map((entry, entryIndex) => (entryIndex === index ? block : entry)));
   }
 
   function move(index: number, direction: -1 | 1) {
     const target = index + direction;
-    if (target < 0 || target >= config.panel.blocks.length) return;
-    const blocks = config.panel.blocks.slice();
+    if (target < 0 || target >= panel.blocks.length) return;
+    const blocks = panel.blocks.slice();
     const [block] = blocks.splice(index, 1);
     blocks.splice(target, 0, block);
     setBlocks(blocks);
   }
 
   function add(block: PanelBlock) {
-    setBlocks([...config.panel.blocks, block]);
+    setBlocks([...panel.blocks, block]);
   }
 
   const addButtons = [
@@ -254,86 +281,84 @@ export function PanelEditor({
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className="space-y-3">
-        <div className="card p-4">
-          <Field
-            label="Panel channel"
-            hint="The container is sent to this channel. Publishing again updates the same message."
-          >
-            <ChannelSelect
-              value={config.tickets.panelChannelId}
-              onChange={(value) =>
-                onChange({
-                  ...config,
-                  tickets: { ...config.tickets, panelChannelId: value },
-                })
-              }
-              channels={channels}
-              type={0}
-              noneLabel="Choose a channel"
-            />
-          </Field>
-        </div>
-
-        <div className="card p-4">
-          <p className="text-sm font-medium text-white">Send a one-off copy</p>
-          <p className="mt-1 text-xs leading-5 text-ink-500">
-            Send the container above to any text channel without changing the saved panel. Useful
-            for announcements and custom posts.
-          </p>
-          <div className="mt-3 flex flex-wrap items-end gap-2">
-            <Field label="Channel" className="min-w-[220px] flex-1">
+        {!isCreate && (
+          <div className="card p-4">
+            <Field
+              label="Panel channel"
+              hint="The container is sent to this channel. Publishing again updates the same message."
+            >
               <ChannelSelect
-                value={sendChannelId}
-                onChange={setSendChannelId}
+                value={config.tickets.panelChannelId}
+                onChange={(value) =>
+                  onChange({
+                    ...config,
+                    tickets: { ...config.tickets, panelChannelId: value },
+                  })
+                }
                 channels={channels}
                 type={0}
                 noneLabel="Choose a channel"
               />
             </Field>
-            <button
-              type="button"
-              onClick={() => void sendContainer()}
-              disabled={!sendChannelId || sending}
-              className="btn-secondary h-10 px-3 text-xs"
-            >
-              {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-              Send
-            </button>
           </div>
-          {sendNotice && (
-            <p
-              className={`mt-2 text-[11px] ${
-                sendNotice.tone === "ok" ? "text-emerald-300" : "text-red-300"
-              }`}
-            >
-              {sendNotice.text}
+        )}
+
+        {isCreate && (
+          <div className="card p-4">
+            <p className="text-sm font-medium text-white">Send this container</p>
+            <p className="mt-1 text-xs leading-5 text-ink-500">
+              Build a one-off container below, then send it to any text channel. This does not
+              change the saved ticket panel.
             </p>
-          )}
-        </div>
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <Field label="Channel" className="min-w-[220px] flex-1">
+                <ChannelSelect
+                  value={sendChannelId}
+                  onChange={setSendChannelId}
+                  channels={channels}
+                  type={0}
+                  noneLabel="Choose a channel"
+                />
+              </Field>
+              <button
+                type="button"
+                onClick={() => void sendContainer()}
+                disabled={!sendChannelId || sending}
+                className="btn-primary h-10 px-3 text-xs"
+              >
+                {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                Send container
+              </button>
+            </div>
+            {sendNotice && (
+              <p
+                className={`mt-2 text-[11px] ${
+                  sendNotice.tone === "ok" ? "text-emerald-300" : "text-red-300"
+                }`}
+              >
+                {sendNotice.text}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="card p-4">
           <div className="flex flex-wrap items-end gap-3">
-            <Field label="Container accent" hint="The colour bar on the left of the panel." className="flex-1">
+            <Field label="Container accent" hint="The colour bar on the left of the container." className="flex-1">
               <div className="flex items-center gap-2">
                 <input
                   type="color"
-                  value={config.panel.accentColor}
+                  value={panel.accentColor}
                   onChange={(event) =>
-                    onChange({
-                      ...config,
-                      panel: { ...config.panel, accentColor: event.target.value },
-                    })
+                    setPanel({ ...panel, accentColor: event.target.value })
                   }
                   className="h-10 w-12 cursor-pointer rounded border border-white/10 bg-ink-900 p-1"
                 />
                 <input
                   className="input font-mono uppercase"
-                  value={config.panel.accentColor}
+                  value={panel.accentColor}
                   onChange={(event) =>
-                    onChange({
-                      ...config,
-                      panel: { ...config.panel, accentColor: event.target.value },
-                    })
+                    setPanel({ ...panel, accentColor: event.target.value })
                   }
                   maxLength={7}
                 />
@@ -341,13 +366,13 @@ export function PanelEditor({
             </Field>
             <div className="rounded-md border border-white/10 bg-ink-900 px-3 py-2">
               <p className="text-[10px] uppercase tracking-wider text-ink-500">Blocks</p>
-              <p className="font-mono text-sm text-white">{config.panel.blocks.length}</p>
+              <p className="font-mono text-sm text-white">{panel.blocks.length}</p>
             </div>
           </div>
         </div>
 
         <div className="space-y-2">
-          {config.panel.blocks.map((block, index) => (
+          {panel.blocks.map((block, index) => (
             <div key={index} className="card p-3">
               <div className="flex items-center gap-2">
                 <GripHandle>
@@ -368,7 +393,7 @@ export function PanelEditor({
                   <button
                     type="button"
                     onClick={() => move(index, 1)}
-                    disabled={index === config.panel.blocks.length - 1}
+                    disabled={index === panel.blocks.length - 1}
                     className="grid h-7 w-7 place-items-center rounded text-ink-500 hover:bg-white/5 hover:text-white disabled:opacity-30"
                     aria-label="Move down"
                   >
@@ -376,7 +401,7 @@ export function PanelEditor({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setBlocks(config.panel.blocks.filter((_, entryIndex) => entryIndex !== index))}
+                    onClick={() => setBlocks(panel.blocks.filter((_, entryIndex) => entryIndex !== index))}
                     className="grid h-7 w-7 place-items-center rounded text-ink-500 hover:bg-red-500/10 hover:text-red-300"
                     aria-label="Delete block"
                   >
@@ -600,7 +625,7 @@ export function PanelEditor({
           </p>
           <span className="badge">Components V2</span>
         </div>
-        <PanelPreview config={config} />
+        <PanelPreview config={config} panel={panel} mode={mode} />
         <p className="mt-2 text-[11px] leading-5 text-ink-500">
           The panel is posted with a single container. Discord limits a message to 40 total
           components; keep the block count reasonable.

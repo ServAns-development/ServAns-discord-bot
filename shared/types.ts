@@ -152,6 +152,10 @@ export type TicketRecord = {
   closeReason: string | null;
   messageCount: number;
   hasTranscript: boolean;
+  /** Timestamp of the last stored message, used to calculate unread tickets. */
+  lastMessageAt?: number;
+  /** Author of the last stored message; your own messages never count as unread. */
+  lastMessageAuthorId?: string;
 };
 
 export type TicketAttachment = {
@@ -191,6 +195,8 @@ export type TicketMessage = {
   attachments: TicketAttachment[];
   createdAt: number;
   source: "web" | "discord";
+  /** Staff-only note. Never sent to Discord and hidden from the ticket opener. */
+  internal?: boolean;
   event?: TicketEvent | null;
 };
 

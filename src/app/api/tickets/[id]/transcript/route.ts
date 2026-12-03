@@ -24,9 +24,12 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!stored) {
     return jsonError("No transcript is available for this ticket", 404);
   }
-  const messages = await store.listMessages(id);
+  const allMessages = await store.listMessages(id);
+  const messages = user.access.canUseTickets
+    ? allMessages
+    : allMessages.filter((message) => !message.internal);
   const html =
-    messages.length > 0
+    allMessages.length > 0
       ? buildTranscriptHtml(await readConfig(), ticket, messages)
       : stored;
   return new Response(html, {

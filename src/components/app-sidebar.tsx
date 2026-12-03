@@ -38,11 +38,13 @@ function NavLink({
   label,
   icon: Icon,
   active,
+  badge = 0,
 }: {
   href: string;
   label: string;
   icon: typeof LifeBuoy;
   active: boolean;
+  badge?: number;
 }) {
   return (
     <Link
@@ -55,6 +57,14 @@ function NavLink({
     >
       <Icon className="h-4 w-4 shrink-0" />
       <span className="truncate">{label}</span>
+      {badge > 0 && (
+        <span
+          className="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center font-mono text-[10px] font-semibold leading-5 text-black"
+          aria-label={`${badge} unread ticket${badge === 1 ? "" : "s"}`}
+        >
+          {badge > 99 ? "99+" : badge}
+        </span>
+      )}
     </Link>
   );
 }
@@ -65,12 +75,14 @@ export function AppSidebar({
   canViewStats,
   isStaff,
   storeKind,
+  unreadCount = 0,
 }: {
   user: ShellUser;
   canEdit: boolean;
   canViewStats: boolean;
   isStaff: boolean;
   storeKind: string;
+  unreadCount?: number;
 }) {
   const pathname = usePathname();
   const isActive = (href: string) =>
@@ -92,6 +104,7 @@ export function AppSidebar({
             label="Tickets"
             icon={LifeBuoy}
             active={isActive("/tickets") && !pathname.startsWith("/tickets/stats")}
+            badge={unreadCount}
           />
         )}
         {!isStaff && (
@@ -198,7 +211,13 @@ export function AppSidebar({
   );
 }
 
-export function MobileBar({ user }: { user: ShellUser }) {
+export function MobileBar({
+  user,
+  unreadCount = 0,
+}: {
+  user: ShellUser;
+  unreadCount?: number;
+}) {
   const pathname = usePathname();
   return (
     <div className="sticky top-0 z-20 flex items-center justify-between border-b border-white/[0.07] bg-black/90 px-4 py-3 backdrop-blur md:hidden">
@@ -206,12 +225,17 @@ export function MobileBar({ user }: { user: ShellUser }) {
       <div className="flex items-center gap-2">
         <Link
           href="/tickets"
-          className={`grid h-8 w-8 place-items-center rounded-md ${
+          className={`relative grid h-8 w-8 place-items-center rounded-md ${
             pathname.startsWith("/tickets") ? "bg-white/10 text-white" : "text-ink-400"
           }`}
-          aria-label="Tickets"
+          aria-label={
+            unreadCount > 0 ? `Tickets (${unreadCount} unread)` : "Tickets"
+          }
         >
           <LifeBuoy className="h-4 w-4" />
+          {unreadCount > 0 && (
+            <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent" />
+          )}
         </Link>
         {/* eslint-disable-next-line @next/next/no-img-element -- Discord CDN avatar */}
         <img

@@ -171,6 +171,13 @@ Change the four role lists under **Roles & access** in the config manager or in 
 - Closed tickets leave the **Tickets** list and appear on **Transcripts** instead.
 - The Tickets list can be filtered with **All**, **Unclaimed**, **Claimed** and **Yours** (tickets
   you claimed as staff). Long lists are split into pages of 10.
+- **Unread indicators** mark tickets with activity since you last opened them. The Tickets list shows
+  a dot and **New** badge on those rows, and the sidebar shows the total open unread count.
+- **Internal notes** let staff leave a private note on any ticket. Notes are never sent to Discord,
+  hidden from the ticket opener, and shown in the staff transcript with an **INTERNAL** badge. A note
+  does not claim the ticket or stop the first-response timer.
+- Tags are multi-select: staff can attach up to eight to a ticket, and the Tickets list tag filter
+  accepts multiple tags at once (a ticket matches any selected tag).
 - `maxOpenPerUser` limits how many open tickets one user can have.
 - `allowUserClose` lets the ticket opener close their own ticket from the website.
 
@@ -194,8 +201,8 @@ joins, so **Server Members Intent** must be enabled in the Discord developer por
 `/transcripts` lists every closed ticket with a saved transcript, including who claimed it, its tags
 and the close reason. The list is paginated (15 per page) and only that page is fetched from the
 database. Open one to read it in the dashboard or download the HTML. The opener can also download
-their own ticket transcript. Transcripts are rebuilt from the stored conversation on view, so older
-tickets pick up newly added metadata like tags.
+their own ticket transcript; internal staff notes are removed from that copy. Transcripts are rebuilt
+from the stored conversation on view, so older tickets pick up newly added metadata like tags.
 
 ---
 
@@ -241,7 +248,8 @@ to store the configuration in MongoDB.
   channel, channel name template, open-ticket limit, user-close setting.
 - **Categories** — label, slug, emoji, thread channel, ping roles, extra staff roles and welcome text.
 - **Tags** — premade ticket tags with a label, id and colour. Staff attach up to eight of these to a
-  ticket; tags show in the Tickets list and on the ticket page, and the list can be filtered by tag.
+  ticket; tags show in the Tickets list and on the ticket page, and the list can be filtered by one
+  or more tags.
 - **Roles & access** — the four role lists.
 
 Both pages read and write the same MongoDB configuration, so saving in one is immediately visible in

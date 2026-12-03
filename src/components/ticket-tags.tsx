@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { Check, Loader2, Pencil, Tags, X } from "lucide-react";
 import type { TicketTag } from "@shared/types";
 
+const MAX_TICKET_TAGS = 8;
+
 function chipStyle(color: string): React.CSSProperties {
   return {
     backgroundColor: `${color}22`,
@@ -44,7 +46,17 @@ export function TicketTags({
     .filter((tag): tag is TicketTag => Boolean(tag));
 
   function toggle(id: string) {
-    setDraft((prev) => (prev.includes(id) ? prev.filter((entry) => entry !== id) : [...prev, id]));
+    if (draft.includes(id)) {
+      setError(null);
+      setDraft((prev) => prev.filter((entry) => entry !== id));
+      return;
+    }
+    if (draft.length >= MAX_TICKET_TAGS) {
+      setError(`You can attach up to ${MAX_TICKET_TAGS} tags to one ticket.`);
+      return;
+    }
+    setError(null);
+    setDraft((prev) => [...prev, id]);
   }
 
   async function save() {
@@ -160,6 +172,9 @@ export function TicketTags({
             >
               <X className="h-3 w-3" /> Cancel
             </button>
+            <span className="ml-auto font-mono text-[10px] text-ink-600">
+              {draft.length}/{MAX_TICKET_TAGS} selected
+            </span>
           </div>
         </div>
       )}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Search, Ticket as TicketIcon } from "lucide-react";
+import { Check, ChevronDown, Search, Tags, Ticket as TicketIcon } from "lucide-react";
 import type { TicketCategory, TicketRecord, TicketTag } from "@shared/types";
 import { ticketNumber, timeAgo } from "@/lib/format";
 import { StatusBadge } from "@/components/ui";
@@ -31,26 +31,36 @@ export function TicketsBrowser({
   tickets,
   categories,
   tags = [],
+  unread = {},
   currentUserId,
   staff = true,
 }: {
   tickets: TicketRecord[];
   categories: TicketCategory[];
   tags?: TicketTag[];
+  unread?: Record<string, boolean>;
   currentUserId: string;
   staff?: boolean;
 }) {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [category, setCategory] = useState("all");
-  const [tagFilter, setTagFilter] = useState("all");
+  const [tagFilters, setTagFilters] = useState<string[]>([]);
+  const [tagMenuOpen, setTagMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const tagById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags]);
+  const tagFilterKey = tagFilters.join("|");
 
   // Any filter change puts the list back on the first page.
   useEffect(() => {
     setPage(1);
-  }, [status, category, tagFilter, query]);
+  }, [status, category, tagFilterKey, query]);
+
+  function toggleTag(id: string) {
+    setTagFilters((previous) =>
+      previous.includes(id) ? previous.filter((entry) => entry !== id) : [...previous, id],
+    );
+  }
 
   const filtered = useMemo(() => {
     const search = query.trim().toLowerCase();
@@ -63,7 +73,12 @@ export function TicketsBrowser({
         if (!yours) return false;
       }
       if (category !== "all" && ticket.categoryId !== category) return false;
-      if (tagFilter !== "all" && !(ticket.tags ?? []).includes(tagFilter)) return false;
+      if (
+        tagFilters.length > 0 &&
+        !(ticket.tags ?? []).some((tag) => tagFilters.includes(tag))
+      ) {
+        return false;
+      }
       if (search) {
         const haystack = [
           ticketNumber(ticket.number),
@@ -80,7 +95,7 @@ export function TicketsBrowser({
       }
       return true;
     });
-  }, [tickets, status, category, tagFilter, query, currentUserId, staff, tagById]);
+  }, [tickets, status, category, tagFilters, query, currentUserId, staff, tagById]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -115,19 +130,89 @@ export function TicketsBrowser({
               ))}
             </select>
             {tags.length > 0 && (
-              <select
-                className="select w-auto min-w-[150px]"
-                value={tagFilter}
-                onChange={(event) => setTagFilter(event.target.value)}
-                aria-label="Filter by tag"
-              >
-                <option value="all">Every tag</option>
-                {tags.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setTagMenuOpen((open) => !open)}
+                  className="select flex w-auto min-w-[150px] items-center gap-2 text-left"
+                  aria-haspopup="true"
+                  aria-expanded={tagMenuOpen}
+                >
+                  <Tags className="h-3.5 w-3.5 shrink-0 text-ink-500" />
+                  <span className="flex-1 truncate">
+                    {tagFilters.length === 0
+                      ? "Every tag"
+                      : tagFilters.length === 1
+                        ? (tagById.get(tagFilters[0])?.label ?? "1 tag")
+                        : `${tagFilters.length} tags`}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-500" />
+                </button>
+                {tagMenuOpen && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Close tag filter"
+                      className="fixed inset-0 z-10 cursor-default"
+                      onClick={() => setTagMenuOpen(false)}
+                    />
+                    <div className="absolute right-0 z-20 mt-1 w-60 overflow-hidden rounded-lg border border-white/10 bg-ink-900 shadow-2xl">
+                      <p className="border-b border-white/[0.07] px-3 py-2 text-[10px] font-medium uppercase tracking-wider text-ink-500">
+                        Filter by tags
+                      </p>
+                      <div className="max-h-56 overflow-y-auto p-1">
+                        {tags.map((tag) => {
+                          const active = tagFilters.includes(tag.id);
+                          return (
+                            <button
+                              key={tag.id}
+                              type="button"
+                              onClick={() => toggleTag(tag.id)}
+                              className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors ${
+                                active
+                                  ? "bg-white/[0.08] text-white"
+                                  : "text-ink-300 hover:bg-white/[0.05]"
+                              }`}
+                            >
+                              <span
+                                className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded border ${
+                                  active
+                                    ? "border-accent bg-accent text-black"
+                                    : "border-white/20"
+                                }`}
+                              >
+                                {active && <Check className="h-2.5 w-2.5" />}
+                              </span>
+                              <span
+                                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: tag.color }}
+                              />
+                              <span className="truncate">{tag.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="flex items-center justify-between border-t border-white/[0.07] px-2 py-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setTagFilters([])}
+                          disabled={tagFilters.length === 0}
+                          className="btn-ghost h-6 px-2 text-[10px]"
+                        >
+                          Clear
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTagMenuOpen(false)}
+                          className="btn-ghost h-6 px-2 text-[10px]"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -185,9 +270,23 @@ export function TicketsBrowser({
                 >
                   <div className="grid gap-2 lg:grid-cols-[80px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_150px_120px] lg:items-center lg:gap-3">
                     <div className="flex items-center justify-between gap-2 lg:block">
-                      <span className="font-mono text-xs text-ink-300">
-                        {ticketNumber(ticket.number)}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {unread[ticket.id] && (
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent shadow-[0_0_6px] shadow-accent/60"
+                            title="Unread activity"
+                            aria-label="Unread activity"
+                          />
+                        )}
+                        <span className="font-mono text-xs text-ink-300">
+                          {ticketNumber(ticket.number)}
+                        </span>
+                        {unread[ticket.id] && (
+                          <span className="badge border-accent/20 bg-accent/10 text-accent">
+                            New
+                          </span>
+                        )}
+                      </div>
                       <span className="lg:hidden">
                         <StatusBadge status={ticket.status} claimed={Boolean(ticket.claimedBy)} />
                       </span>

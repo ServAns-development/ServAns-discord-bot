@@ -14,6 +14,12 @@ export type TicketPageOptions = TicketFilter & {
   offset: number;
 };
 
+export type TicketReadState = {
+  ticketId: string;
+  userId: string;
+  lastReadAt: number;
+};
+
 export type TicketStore = {
   readonly kind: "file" | "mongo";
   init(): Promise<void>;
@@ -27,9 +33,28 @@ export type TicketStore = {
   findOpenForUser(guildId: string, userId: string): Promise<TicketRecord[]>;
   addMessage(message: TicketMessage): Promise<void>;
   listMessages(ticketId: string): Promise<TicketMessage[]>;
+  markTicketRead(ticketId: string, userId: string, lastReadAt?: number): Promise<void>;
+  listReadAt(userId: string, ticketIds: string[]): Promise<Record<string, number>>;
+  countUnreadTickets(userId: string): Promise<number>;
   setTranscript(id: string, html: string): Promise<void>;
   getTranscript(id: string): Promise<string | null>;
 };
+
+/**
+ * A ticket is unread when it has activity newer than the viewer's last visit.
+ * Tickets the viewer has never opened fall back to the creation time, so old
+ * tickets without any new activity stay quiet.
+ */
+export function isTicketUnread(
+  ticket: TicketRecord,
+  lastReadAt: number | undefined,
+  viewerId: string,
+): boolean {
+  if (ticket.status !== "open") return false;
+  const activityAt = ticket.lastMessageAt ?? ticket.createdAt;
+  const readAt = lastReadAt ?? ticket.createdAt;
+  return activityAt > readAt && ticket.lastMessageAuthorId !== viewerId;
+}
 
 export function newTicketId(): string {
   return randomUUID();
@@ -49,6 +74,7 @@ type FileData = {
   tickets: TicketRecord[];
   counters: Record<string, number>;
   messages: TicketMessage[];
+  reads: TicketReadState[];
 };
 
 class FileStore implements TicketStore {
@@ -69,13 +95,14 @@ class FileStore implements TicketStore {
         tickets: Array.isArray(parsed.tickets) ? parsed.tickets : [],
         counters: parsed.counters && typeof parsed.counters === "object" ? parsed.counters : {},
         messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+        reads: Array.isArray(parsed.reads) ? parsed.reads : [],
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        return { tickets: [], counters: {}, messages: [] };
+        return { tickets: [], counters: {}, messages: [], reads: [] };
       }
       console.error("[store] Could not read tickets.json:", error);
-      return { tickets: [], counters: {}, messages: [] };
+      return { tickets: [], counters: {}, messages: [], reads: [] };
     }
   }
 
@@ -213,6 +240,44 @@ class FileStore implements TicketStore {
       .map((message) => structuredClone(message));
   }
 
+  async markTicketRead(
+    ticketId: string,
+    userId: string,
+    lastReadAt = Date.now(),
+  ): Promise<void> {
+    await this.withLock(async () => {
+      const data = await this.readData();
+      const existing = data.reads.find(
+        (read) => read.ticketId === ticketId && read.userId === userId,
+      );
+      if (existing) {
+        existing.lastReadAt = Math.max(existing.lastReadAt, lastReadAt);
+      } else {
+        data.reads.push({ ticketId, userId, lastReadAt });
+      }
+      await this.writeData(data);
+    });
+  }
+
+  async listReadAt(userId: string, ticketIds: string[]): Promise<Record<string, number>> {
+    if (ticketIds.length === 0) return {};
+    const data = await this.readData();
+    const wanted = new Set(ticketIds);
+    const result: Record<string, number> = {};
+    for (const read of data.reads) {
+      if (read.userId === userId && wanted.has(read.ticketId)) {
+        result[read.ticketId] = Math.max(result[read.ticketId] ?? 0, read.lastReadAt);
+      }
+    }
+    return result;
+  }
+
+  async countUnreadTickets(userId: string): Promise<number> {
+    const tickets = (await this.listTickets()).filter((ticket) => ticket.status === "open");
+    const readAt = await this.listReadAt(userId, tickets.map((ticket) => ticket.id));
+    return tickets.filter((ticket) => isTicketUnread(ticket, readAt[ticket.id], userId)).length;
+  }
+
   async setTranscript(id: string, html: string): Promise<void> {
     const target = path.join(this.dir, "transcripts", `${id}.html`);
     await fs.mkdir(path.dirname(target), { recursive: true });
@@ -249,6 +314,8 @@ class MongoStore implements TicketStore {
       db.collection("tickets").createIndex({ status: 1, createdAt: -1 }),
       db.collection("tickets").createIndex({ hasTranscript: 1, createdAt: -1 }),
       db.collection("ticket_messages").createIndex({ ticketId: 1, createdAt: 1 }),
+      db.collection("ticket_reads").createIndex({ ticketId: 1, userId: 1 }, { unique: true }),
+      db.collection("ticket_reads").createIndex({ userId: 1, lastReadAt: 1 }),
     ]);
   }
 
@@ -343,6 +410,44 @@ class MongoStore implements TicketStore {
       .find({ ticketId }, { projection: { _id: 0 } })
       .sort({ createdAt: 1 })
       .toArray()) as TicketMessage[];
+  }
+
+  async markTicketRead(
+    ticketId: string,
+    userId: string,
+    lastReadAt = Date.now(),
+  ): Promise<void> {
+    const db = await this.db();
+    await db
+      .collection("ticket_reads")
+      .updateOne(
+        { ticketId, userId },
+        { $max: { lastReadAt } },
+        { upsert: true },
+      );
+  }
+
+  async listReadAt(userId: string, ticketIds: string[]): Promise<Record<string, number>> {
+    if (ticketIds.length === 0) return {};
+    const db = await this.db();
+    const rows = (await db
+      .collection("ticket_reads")
+      .find(
+        { userId, ticketId: { $in: ticketIds } },
+        { projection: { _id: 0, ticketId: 1, lastReadAt: 1 } },
+      )
+      .toArray()) as { ticketId: string; lastReadAt: number }[];
+    const result: Record<string, number> = {};
+    for (const row of rows) {
+      result[row.ticketId] = Math.max(result[row.ticketId] ?? 0, Number(row.lastReadAt) || 0);
+    }
+    return result;
+  }
+
+  async countUnreadTickets(userId: string): Promise<number> {
+    const tickets = (await this.listTickets()).filter((ticket) => ticket.status === "open");
+    const readAt = await this.listReadAt(userId, tickets.map((ticket) => ticket.id));
+    return tickets.filter((ticket) => isTicketUnread(ticket, readAt[ticket.id], userId)).length;
   }
 
   async setTranscript(id: string, html: string): Promise<void> {

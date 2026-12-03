@@ -7,6 +7,7 @@ import {
   Check,
   Hash,
   Loader2,
+  Lock,
   RefreshCw,
   Send,
   Undo2,
@@ -185,6 +186,7 @@ export function TicketChat({
   mentionNames = {},
   channelNames = {},
   closeRequest = null,
+  canNote = false,
 }: {
   ticketId: string;
   messages: TicketMessage[];
@@ -195,17 +197,21 @@ export function TicketChat({
   mentionNames?: Record<string, string>;
   channelNames?: Record<string, string>;
   closeRequest?: { reason: string; requestedByName: string } | null;
+  /** Staff can leave internal notes even when they cannot reply publicly. */
+  canNote?: boolean;
 }) {
   const router = useRouter();
   const [content, setContent] = useState("");
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<"reply" | "note">("reply");
   const [picker, setPicker] = useState<PickerState | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const participantsRef = useRef(participants);
   participantsRef.current = participants;
+  const noteMode = canNote && (!canPost || mode === "note");
 
   useEffect(() => {
     if (!listRef.current) return;
@@ -305,7 +311,7 @@ export function TicketChat({
       const response = await fetch(`/api/tickets/${ticketId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content }),
+        body: JSON.stringify({ content, internal: noteMode }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
@@ -462,6 +468,45 @@ export function TicketChat({
                 </div>
               );
             }
+            if (message.internal) {
+              return (
+                <div
+                  key={message.id}
+                  className="rounded-lg border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2.5"
+                >
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-amber-300">
+                    <Lock className="h-3 w-3" />
+                    Internal note
+                    <span className="normal-case tracking-normal text-ink-400">
+                      · {message.authorName}
+                    </span>
+                    <time className="normal-case tracking-normal text-ink-600" suppressHydrationWarning>
+                      {formatTime(message.createdAt)}
+                    </time>
+                  </div>
+                  {message.content && (
+                    <p className="mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-6 text-amber-100/90">
+                      {renderContent(message.content, mentionNames, channelNames)}
+                    </p>
+                  )}
+                  {message.attachments.length > 0 && (
+                    <div className="mt-2 space-y-1">
+                      {message.attachments.map((attachment) => (
+                        <a
+                          key={attachment.url}
+                          href={attachment.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block truncate text-[11px] text-amber-200 hover:underline"
+                        >
+                          📎 {attachment.name}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
             return (
               <div key={message.id} className="flex items-start gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -517,8 +562,44 @@ export function TicketChat({
         )}
       </div>
 
-      {canPost ? (
+      {canPost || canNote ? (
         <div className="border-t border-white/[0.07] p-3">
+          {canNote && (
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              {canPost ? (
+                <div className="segmented">
+                  <button
+                    type="button"
+                    onClick={() => setMode("reply")}
+                    className={`segmented-item ${!noteMode ? "segmented-item-active" : ""}`}
+                  >
+                    Reply
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode("note")}
+                    className={`segmented-item ${noteMode ? "segmented-item-active" : ""}`}
+                  >
+                    <Lock className="h-3 w-3" /> Internal note
+                  </button>
+                </div>
+              ) : (
+                <span className="flex items-center gap-1.5 text-[11px] font-medium text-amber-300">
+                  <Lock className="h-3 w-3" /> Internal note
+                </span>
+              )}
+              <span className="text-[10px] text-ink-500">
+                {noteMode
+                  ? "Staff only · kept in the dashboard and transcript"
+                  : "Reply is relayed to the Discord thread"}
+              </span>
+            </div>
+          )}
+          {!canPost && canNote && lockedReason && (
+            <p className="mb-2 text-[10px] text-ink-500">
+              You cannot reply publicly, but you can leave an internal note.
+            </p>
+          )}
           <div className="relative">
             {picker && (
               <div className="absolute bottom-full left-0 right-0 z-20 mb-2 overflow-hidden rounded-lg border border-white/10 bg-ink-900 shadow-2xl">
@@ -595,8 +676,14 @@ export function TicketChat({
             )}
             <textarea
               ref={textareaRef}
-              className="textarea min-h-[84px]"
-              placeholder="Write a message… Use @ to mention someone and # to link a channel. Enter to send, Shift+Enter for a new line."
+              className={`textarea min-h-[84px] ${
+                noteMode ? "border-amber-400/30 focus:border-amber-400/50" : ""
+              }`}
+              placeholder={
+                noteMode
+                  ? "Write a note for the staff team… This is never sent to Discord or shown to the opener."
+                  : "Write a message… Use @ to mention someone and # to link a channel. Enter to send, Shift+Enter for a new line."
+              }
               value={content}
               maxLength={2000}
               onChange={handleChange}
@@ -612,8 +699,14 @@ export function TicketChat({
               disabled={sending || !content.trim()}
               className="btn-primary h-8 px-3 text-xs"
             >
-              {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-              Send
+              {sending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : noteMode ? (
+                <Lock className="h-3.5 w-3.5" />
+              ) : (
+                <Send className="h-3.5 w-3.5" />
+              )}
+              {noteMode ? "Add note" : "Send"}
             </button>
           </div>
           {error && <p className="mt-2 text-[11px] text-red-300">{error}</p>}

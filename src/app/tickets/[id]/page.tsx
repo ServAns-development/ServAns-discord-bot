@@ -64,14 +64,25 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   }
 
   const config = await readConfig();
-  const messages = await store.listMessages(ticket.id);
+  const storedMessages = await store.listMessages(ticket.id);
+  // Internal notes are staff-only. The opener never receives them in the chat
+  // view, transcript iframe or downloaded HTML.
+  const messages = staff
+    ? storedMessages
+    : storedMessages.filter((message) => !message.internal);
   const storedTranscript = ticket.hasTranscript ? await store.getTranscript(ticket.id) : null;
   // Rebuild from the stored messages so older transcripts also pick up newer
   // metadata such as the claimer, tags and close reason.
   const transcript =
-    storedTranscript && messages.length > 0
+    storedTranscript && storedMessages.length > 0
       ? buildTranscriptHtml(config, ticket, messages)
       : storedTranscript;
+
+  if (staff && ticket.status === "open") {
+    await store
+      .markTicketRead(ticket.id, user.id)
+      .catch((error) => console.error("[tickets] Could not mark the ticket as read:", error));
+  }
 
   // Friendly names for @/# tokens in stored messages. Every author is known,
   // plus the opener/claimer/current viewer; other mentioned members fall back
@@ -217,6 +228,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 mentionNames={mentionNames}
                 channelNames={channelNames}
                 closeRequest={ticket.closeRequest}
+                canNote={staff && ticket.userId !== user.id}
               />
             ) : transcript ? (
               <div className="card overflow-hidden">
@@ -224,7 +236,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                   <div>
                     <p className="text-xs font-medium text-white">Transcript</p>
                     <p className="mt-0.5 text-[11px] text-ink-500">
-                      {ticket.messageCount} messages captured
+                      {messages.length} messages captured
                     </p>
                   </div>
                   <a
@@ -251,6 +263,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 mentionNames={mentionNames}
                 channelNames={channelNames}
                 closeRequest={ticket.closeRequest}
+                canNote={false}
               />
             )}
           </div>
@@ -300,7 +313,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 )}
               </DetailRow>
               <DetailRow icon={MessageSquare} label="Messages">
-                {ticket.messageCount > 0 ? ticket.messageCount : "None yet"}
+                {messages.length > 0 ? messages.length : "None yet"}
               </DetailRow>
               <DetailRow icon={Hash} label="Thread">
                 <span className="font-mono text-[10px] text-ink-400">{ticket.channelId}</span>

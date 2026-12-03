@@ -9,7 +9,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { readConfig } from "@shared/config";
-import { getStore } from "@shared/store";
+import { getStore, isTicketUnread } from "@shared/store";
 import { computeStats, formatDuration } from "@shared/stats";
 import { AppShell } from "@/components/app-shell";
 import { PageHeader, StatCard } from "@/components/ui";
@@ -31,6 +31,10 @@ export default async function TicketsPage() {
   const openTickets = allTickets.filter((ticket) => ticket.status === "open");
   const tickets = staff ? openTickets : openTickets.filter((ticket) => ticket.userId === user.id);
   const stats = staff ? computeStats(config, allTickets) : null;
+  const readAt = staff ? await store.listReadAt(user.id, tickets.map((ticket) => ticket.id)) : {};
+  const unread = Object.fromEntries(
+    tickets.map((ticket) => [ticket.id, isTicketUnread(ticket, readAt[ticket.id], user.id)]),
+  );
 
   return (
     <AppShell user={user}>
@@ -97,6 +101,7 @@ export default async function TicketsPage() {
           tickets={tickets}
           categories={config.tickets.categories}
           tags={config.tickets.tags}
+          unread={unread}
           currentUserId={user.id}
           staff={staff}
         />

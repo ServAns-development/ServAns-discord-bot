@@ -1,9 +1,9 @@
 import type { SessionUser } from "@/lib/session";
-import { storeKindLabel } from "@shared/store";
+import { getStore, storeKindLabel } from "@shared/store";
 import { AppSidebar, MobileBar } from "./app-sidebar";
 import { Copyright } from "./copyright";
 
-export function AppShell({
+export async function AppShell({
   user,
   children,
 }: {
@@ -17,6 +17,14 @@ export function AppShell({
     avatarUrl: user.avatarUrl,
     label: user.access.label,
   };
+  const unreadCount = user.access.canUseTickets
+    ? await getStore()
+        .countUnreadTickets(user.id)
+        .catch((error) => {
+          console.error("[shell] Could not count unread tickets:", error);
+          return 0;
+        })
+    : 0;
   return (
     <div className="min-h-screen bg-black md:grid md:grid-cols-[248px_minmax(0,1fr)]">
       <AppSidebar
@@ -25,9 +33,10 @@ export function AppShell({
         canViewStats={user.access.canViewStats}
         isStaff={user.access.canUseTickets}
         storeKind={storeKindLabel()}
+        unreadCount={unreadCount}
       />
       <div className="min-w-0">
-        <MobileBar user={shellUser} />
+        <MobileBar user={shellUser} unreadCount={unreadCount} />
         <main className="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
           {children}
           <Copyright className="mt-10 border-t border-white/[0.06] pt-5" />

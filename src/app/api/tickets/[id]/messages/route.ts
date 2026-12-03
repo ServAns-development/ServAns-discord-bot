@@ -32,12 +32,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return jsonError("Write a message before sending.");
   }
 
+  const internal = body?.internal === true;
+  const isStaff = user.access.canUseTickets && ticket.userId !== user.id;
+  if (internal && !isStaff) {
+    return jsonError("Only staff can add internal notes", 403);
+  }
+
   const config = await readConfig();
 
-  // Staff replies are only allowed from the website. The first reply on an
-  // unclaimed ticket claims it; after that only the claimer (or a higher-ranked
-  // staff member) may reply.
-  if (ticket.userId !== user.id) {
+  // Staff replies are only allowed from the website. The first public reply on
+  // an unclaimed ticket claims it; internal notes never claim a ticket and do
+  // not count as a response to the opener.
+  if (!internal && ticket.userId !== user.id) {
     if (!ticket.claimedBy) {
       try {
         ticket = await claimTicket(
@@ -68,7 +74,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       ticket,
       author: { id: user.id, name: user.displayName, avatar: null },
       content,
-      staff: user.access.canUseTickets && ticket.userId !== user.id,
+      staff: isStaff,
+      internal,
     });
     return NextResponse.json({ ok: true, message });
   } catch (error) {

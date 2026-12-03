@@ -221,6 +221,8 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketReco
     closeReason: null,
     messageCount: 0,
     hasTranscript: false,
+    lastMessageAt: now,
+    lastMessageAuthorId: user.id,
   };
 
   await store.insertTicket(record);
@@ -262,8 +264,16 @@ export async function recordTicketMessage(
   await store.addMessage(record);
   const patch: Partial<TicketRecord> = {
     messageCount: ticket.messageCount + 1,
+    lastMessageAt: Math.max(ticket.lastMessageAt ?? 0, record.createdAt),
+    lastMessageAuthorId: record.authorId,
   };
-  if (!ticket.firstResponseAt && (record.staff || record.authorId !== ticket.userId)) {
+  // Internal notes are staff-only working notes; they are not a response to
+  // the opener, so they do not stop the first-response timer.
+  if (
+    !record.internal &&
+    !ticket.firstResponseAt &&
+    (record.staff || record.authorId !== ticket.userId)
+  ) {
     patch.firstResponseAt = record.createdAt;
   }
   await store.updateTicket(ticket.id, patch).catch((error) =>
@@ -309,6 +319,8 @@ export type WebMessageInput = {
   author: Actor & { avatar?: string | null };
   content: string;
   staff: boolean;
+  /** Staff-only note: stored for the dashboard/transcript, never relayed. */
+  internal?: boolean;
 };
 
 /**
@@ -316,7 +328,7 @@ export type WebMessageInput = {
  * the website conversation and the transcript.
  */
 export async function postWebMessage(input: WebMessageInput): Promise<TicketMessage> {
-  const { ticket, author, staff } = input;
+  const { ticket, author, staff, internal = false } = input;
   if (ticket.status !== "open") {
     throw new TicketError("closed", "This ticket is closed.");
   }
@@ -324,22 +336,24 @@ export async function postWebMessage(input: WebMessageInput): Promise<TicketMess
   if (!content) {
     throw new TicketError("empty", "Write a message before sending.");
   }
-  // Website users pick people/channels from the composer, which inserts the
-  // Discord syntax (<@id> / <#id>). Explicitly allow those user pings while
-  // keeping @everyone, @here and role pings disabled.
-  const mentionedUsers = Array.from(
-    new Set(Array.from(content.matchAll(/<@!?(\d+)>/g), (match) => match[1])),
-  );
-  const safeName = author.name.replace(/([*_`~|\\])/g, "\\$1");
-  try {
-    await sendChannelMessage(ticket.channelId, {
-      content: `**${safeName}:** ${content}`.slice(0, 2000),
-      allowed_mentions: { parse: [], users: mentionedUsers },
-    });
-  } catch (error) {
-    // Keep the website conversation working even if Discord is temporarily
-    // unavailable; the message is still stored for the dashboard and transcript.
-    console.error("[tickets] Could not relay the website message to Discord:", error);
+  if (!internal) {
+    // Website users pick people/channels from the composer, which inserts the
+    // Discord syntax (<@id> / <#id>). Explicitly allow those user pings while
+    // keeping @everyone, @here and role pings disabled.
+    const mentionedUsers = Array.from(
+      new Set(Array.from(content.matchAll(/<@!?(\d+)>/g), (match) => match[1])),
+    );
+    const safeName = author.name.replace(/([*_`~|\\])/g, "\\$1");
+    try {
+      await sendChannelMessage(ticket.channelId, {
+        content: `**${safeName}:** ${content}`.slice(0, 2000),
+        allowed_mentions: { parse: [], users: mentionedUsers },
+      });
+    } catch (error) {
+      // Keep the website conversation working even if Discord is temporarily
+      // unavailable; the message is still stored for the dashboard and transcript.
+      console.error("[tickets] Could not relay the website message to Discord:", error);
+    }
   }
   return recordTicketMessage(ticket, {
     id: newTicketId(),
@@ -352,6 +366,7 @@ export async function postWebMessage(input: WebMessageInput): Promise<TicketMess
     attachments: [],
     createdAt: Date.now(),
     source: "web",
+    internal,
   });
 }
 

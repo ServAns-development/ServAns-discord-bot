@@ -29,13 +29,14 @@ function messageHtml(message: TicketMessage): string {
     .join("");
   const content = message.content ? `<div class="content">${escapeHtml(message.content)}</div>` : "";
   const badges = [
+    message.internal ? '<span class="internal">INTERNAL</span>' : "",
     message.staff ? '<span class="staff">STAFF</span>' : "",
     message.bot ? '<span class="bot">BOT</span>' : "",
     message.source === "web" ? '<span class="web">WEBSITE</span>' : "",
   ]
     .filter(Boolean)
     .join("");
-  return `<article class="message">
+  return `<article class="message${message.internal ? " internal-note" : ""}">
     <img class="avatar" src="${escapeHtml(
       avatarUrl(message.authorId, message.authorAvatar, 64),
     )}" alt="" />
@@ -103,6 +104,7 @@ export function buildTranscriptHtml(
   .messages { border: 1px solid rgba(255,255,255,.08); border-radius: 12px; overflow: hidden; }
   .message { display: flex; gap: 12px; padding: 14px 16px; border-top: 1px solid rgba(255,255,255,.05); }
   .message:first-child { border-top: 0; }
+  .message.internal-note { background: rgba(240,178,50,.05); box-shadow: inset 3px 0 0 rgba(240,178,50,.45); }
   .avatar { width: 36px; height: 36px; border-radius: 50%; background: #27272e; flex: none; }
   .body { min-width: 0; flex: 1; }
   .meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -110,6 +112,7 @@ export function buildTranscriptHtml(
   .bot { font-size: 9px; font-weight: 700; background: #3291ff; color: #001428; padding: 1px 5px; border-radius: 4px; }
   .staff { font-size: 9px; font-weight: 700; background: #23a55a; color: #00140a; padding: 1px 5px; border-radius: 4px; }
   .web { font-size: 9px; font-weight: 700; background: #f0b232; color: #1f1500; padding: 1px 5px; border-radius: 4px; }
+  .internal { font-size: 9px; font-weight: 700; background: #f0b232; color: #1f1500; padding: 1px 5px; border-radius: 4px; }
   time { font-size: 11px; color: #71717a; }
   .content { margin-top: 4px; font-size: 14px; line-height: 1.65; color: #d4d4d8; white-space: pre-wrap; overflow-wrap: anywhere; }
   .attachment { display: inline-block; margin-top: 6px; margin-right: 10px; color: #3291ff; font-size: 12px; }

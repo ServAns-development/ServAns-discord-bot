@@ -26,8 +26,11 @@ export default async function TicketsPage() {
   await store.init();
   const allTickets = await store.listTickets();
   const staff = user.access.canUseTickets;
-  const tickets = staff ? allTickets : allTickets.filter((ticket) => ticket.userId === user.id);
-  const stats = staff ? computeStats(config, tickets) : null;
+  // Closed conversations live on the Transcripts page (staff only) so the
+  // Tickets list stays focused on conversations that still need attention.
+  const openTickets = allTickets.filter((ticket) => ticket.status === "open");
+  const tickets = staff ? openTickets : openTickets.filter((ticket) => ticket.userId === user.id);
+  const stats = staff ? computeStats(config, allTickets) : null;
 
   return (
     <AppShell user={user}>
@@ -37,8 +40,8 @@ export default async function TicketsPage() {
           title={staff ? "Tickets" : "My tickets"}
           description={
             staff
-              ? "Every support ticket. Claim a ticket to take ownership, then reply from this dashboard — the person who opened it chats in the private Discord thread."
-              : "Your support conversations. Open a ticket from the Discord panel, then chat with the team in the private thread or right here."
+              ? "Every open support ticket. Claim a ticket to take ownership, then reply from this dashboard — the person who opened it chats in the private Discord thread."
+              : "Your open support conversations. Open a ticket from the Discord panel, then chat with the team in the private thread or right here."
           }
           actions={
             <>

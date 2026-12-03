@@ -145,7 +145,8 @@ Change the four role lists under **Roles & access** in the config manager or in 
 - The **opener chats in the Discord thread**. Their messages are mirrored to the website and the
   transcript.
 - **Staff reply from the website only.** Messages staff type in a ticket thread are removed and they
-  are told to use the dashboard. Their website replies are relayed into the thread.
+  are told to use the dashboard. Website messages are relayed into the thread as
+  `<username>: <message>`.
 - When a ticket opens, the bot pings the category roles in **New-ticket notifications** (or the
   transcript channel when that field is empty).
 - Staff **claim** a ticket from the dashboard (or `/claim`). Only the claimer is added to the private
@@ -159,6 +160,9 @@ Change the four role lists under **Roles & access** in the config manager or in 
   move through suggestions, Enter/Tab inserts and Escape closes the picker.
 - **Close ticket** / `/close` asks for confirmation. The bot saves an HTML transcript from the
   website conversation, uploads it to the transcript channel (if configured) and deletes the thread.
+- Closed tickets leave the **Tickets** list and appear on **Transcripts** instead.
+- The Tickets list can be filtered with **All**, **Unclaimed**, **Claimed** and **Yours** (tickets
+  you claimed as staff).
 - `maxOpenPerUser` limits how many open tickets one user can have.
 - `allowUserClose` lets the ticket opener close their own ticket from the website.
 

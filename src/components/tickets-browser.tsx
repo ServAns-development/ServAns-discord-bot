@@ -2,19 +2,18 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Filter, Search, Ticket as TicketIcon } from "lucide-react";
+import { Search, Ticket as TicketIcon } from "lucide-react";
 import type { TicketCategory, TicketRecord } from "@shared/types";
 import { ticketNumber, timeAgo } from "@/lib/format";
 import { StatusBadge } from "@/components/ui";
 
-type StatusFilter = "all" | "open" | "claimed" | "unclaimed" | "closed";
+type StatusFilter = "all" | "unclaimed" | "claimed" | "yours";
 
 const STATUSES: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "open", label: "Open" },
-  { value: "claimed", label: "Claimed" },
   { value: "unclaimed", label: "Unclaimed" },
-  { value: "closed", label: "Closed" },
+  { value: "claimed", label: "Claimed" },
+  { value: "yours", label: "Yours" },
 ];
 
 export function TicketsBrowser({
@@ -31,17 +30,18 @@ export function TicketsBrowser({
   const [status, setStatus] = useState<StatusFilter>("all");
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
-  const [mine, setMine] = useState(false);
 
   const filtered = useMemo(() => {
     const search = query.trim().toLowerCase();
     return tickets.filter((ticket) => {
-      if (status === "open" && ticket.status !== "open") return false;
-      if (status === "closed" && ticket.status !== "closed") return false;
+      if (ticket.status !== "open") return false;
       if (status === "claimed" && !ticket.claimedBy) return false;
-      if (status === "unclaimed" && (ticket.status !== "open" || ticket.claimedBy)) return false;
+      if (status === "unclaimed" && ticket.claimedBy) return false;
+      if (status === "yours") {
+        const yours = staff ? ticket.claimedBy === currentUserId : ticket.userId === currentUserId;
+        if (!yours) return false;
+      }
       if (category !== "all" && ticket.categoryId !== category) return false;
-      if (mine && ticket.claimedBy !== currentUserId) return false;
       if (search) {
         const haystack = [
           ticketNumber(ticket.number),
@@ -57,7 +57,7 @@ export function TicketsBrowser({
       }
       return true;
     });
-  }, [tickets, status, category, query, mine, currentUserId]);
+  }, [tickets, status, category, query, currentUserId, staff]);
 
   return (
     <div className="space-y-4">
@@ -86,23 +86,11 @@ export function TicketsBrowser({
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              onClick={() => setMine((value) => !value)}
-              className={`btn h-10 border px-3 text-xs ${
-                mine
-                  ? "border-accent/40 bg-accent/10 text-white"
-                  : "border-white/10 bg-ink-850 text-ink-300 hover:text-white"
-              } ${staff ? "" : "hidden"}`}
-            >
-              <Filter className="h-3.5 w-3.5" />
-              Claimed by me
-            </button>
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <div className="segmented">
-            {STATUSES.filter((entry) => staff || entry.value === "all" || entry.value === "open" || entry.value === "closed").map((entry) => (
+            {STATUSES.map((entry) => (
               <button
                 key={entry.value}
                 type="button"
@@ -125,7 +113,9 @@ export function TicketsBrowser({
           <p className="mt-3 text-sm text-ink-300">No tickets match this view.</p>
           <p className="mt-1 text-xs text-ink-500">
             {tickets.length === 0
-              ? "Open the container editor to publish the panel, then tickets will appear here."
+              ? staff
+                ? "Open the container editor to publish the panel, then tickets will appear here."
+                : "You have no open tickets right now."
               : "Try clearing the filters or searching for something else."}
           </p>
         </div>

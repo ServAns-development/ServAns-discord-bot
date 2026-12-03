@@ -155,6 +155,12 @@ Change the four role lists under **Roles & access** in the config manager or in 
 - The first staff website reply also claims an unclaimed ticket. After that, only the claimer may
   reply or close it; staff with a **strictly higher rank** (moderator < CEO < administrator) can step
   in.
+- **Release claim** unclaims the ticket, removes the former claimer from the thread and puts it back
+  in the unclaimed queue.
+- **Call for help** adds another member to the private thread and pings them. Called members can
+  reply to the ticket even though they are not the claimer.
+- **Request close** sends the opener a container with the reason and **Confirm close** / **Keep
+  open** buttons. The ticket stays open until the opener confirms.
 - In the website chat box, **@** opens a member picker and **#** opens a channel picker. Selecting an
   entry inserts a real Discord mention, so the mentioned member is pinged in the thread. Arrow keys
   move through suggestions, Enter/Tab inserts and Escape closes the picker.

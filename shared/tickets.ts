@@ -4,7 +4,7 @@ import type {
   TicketMessage,
   TicketRecord,
 } from "./types";
-import { staffRank } from "./access";
+import { canStaffReply, staffRank } from "./access";
 import { getStore, newTicketId } from "./store";
 import {
   addThreadMember,
@@ -13,11 +13,13 @@ import {
   DiscordApiError,
   editChannelMessage,
   getChannelMessages,
+  removeThreadMember,
   sendChannelMessage,
   sendTranscriptFile,
 } from "./discord";
 import {
   MESSAGE_FLAG_COMPONENTS_V2,
+  renderCloseRequestComponents,
   renderPanelComponents,
   renderTicketComponents,
 } from "./panel";
@@ -109,6 +111,14 @@ async function addMemberToThread(threadId: string, userId: string): Promise<void
     await addThreadMember(threadId, userId);
   } catch (error) {
     console.error(`[tickets] Could not add ${userId} to the ticket thread:`, error);
+  }
+}
+
+async function removeMemberFromThread(threadId: string, userId: string): Promise<void> {
+  try {
+    await removeThreadMember(threadId, userId);
+  } catch (error) {
+    console.error(`[tickets] Could not remove ${userId} from the ticket thread:`, error);
   }
 }
 
@@ -368,6 +378,145 @@ export async function refreshTicketMessage(config: BotConfig, ticket: TicketReco
       websiteUrl: ticketWebsiteUrl(ticket.id),
     }),
   });
+}
+
+/**
+ * Releases a claim so the ticket shows up as unclaimed again. The previous
+ * claimer loses access to the private thread; any pending close request is
+ * discarded because it no longer has an owner.
+ */
+export async function unclaimTicket(
+  ticket: TicketRecord,
+  actor: Actor,
+  config: BotConfig,
+): Promise<TicketRecord> {
+  if (ticket.status !== "open") {
+    throw new TicketError("closed", "This ticket is already closed.");
+  }
+  if (!ticket.claimedBy) {
+    throw new TicketError("unclaimed", "This ticket is not claimed.");
+  }
+  // Releasing a claim is an ownership action: the claimer or a strictly
+  // higher-ranked staff member may do it. Called-in helpers may reply but do
+  // not get to release someone else's claim.
+  const isClaimer = ticket.claimedBy === actor.id;
+  const outranksClaimer =
+    staffRank(actor.roles ?? [], config) > (ticket.claimedByRank ?? 0);
+  if (!isClaimer && !outranksClaimer) {
+    throw new TicketError(
+      "permission",
+      `This ticket is claimed by ${ticket.claimedByName ?? "another staff member"}. Only they (or a higher-ranked staff member) can unclaim it.`,
+    );
+  }
+  const previousClaimer = ticket.claimedBy;
+  const store = getStore();
+  const updated =
+    (await store.updateTicket(ticket.id, {
+      claimedBy: null,
+      claimedByName: null,
+      claimedByRank: null,
+      closeRequest: null,
+    })) ?? {
+      ...ticket,
+      claimedBy: null,
+      claimedByName: null,
+      claimedByRank: null,
+      closeRequest: null,
+    };
+  await removeMemberFromThread(ticket.channelId, previousClaimer);
+  const safeName = actor.name.replace(/([*_`~|\\])/g, "\\$1");
+  await sendChannelMessage(ticket.channelId, {
+    content: `🔓 **${safeName}** released this ticket. It is unclaimed again.`.slice(0, 2000),
+    allowed_mentions: { parse: [] },
+  }).catch((error) => console.error("[tickets] Could not announce the unclaim:", error));
+  await refreshTicketMessage(config, updated).catch(() => undefined);
+  return updated;
+}
+
+/**
+ * Adds a member to the private thread and pings them, so a claimer can pull in
+ * someone with more context or a higher rank. The called member may reply from
+ * the dashboard even though they are not the claimer.
+ */
+export async function callTicketMember(
+  ticket: TicketRecord,
+  actor: Actor,
+  target: { id: string; name: string },
+  config: BotConfig,
+): Promise<TicketRecord> {
+  if (ticket.status !== "open") {
+    throw new TicketError("closed", "This ticket is already closed.");
+  }
+  if (target.id === actor.id) {
+    throw new TicketError("self", "You cannot call yourself.");
+  }
+  if (target.id === ticket.userId) {
+    throw new TicketError("opener", "That member already opened this ticket.");
+  }
+  if (!canStaffReply(ticket, actor.id, actor.roles ?? [], config)) {
+    throw new TicketError(
+      "permission",
+      `This ticket is claimed by ${ticket.claimedByName ?? "another staff member"}. Only they (or a higher-ranked staff member) can call someone in.`,
+    );
+  }
+  if (ticket.calledUserIds?.includes(target.id)) {
+    throw new TicketError("called", "That member has already been called into this ticket.");
+  }
+  const store = getStore();
+  const calledUserIds = [...(ticket.calledUserIds ?? []), target.id];
+  const updated = (await store.updateTicket(ticket.id, { calledUserIds })) ?? {
+    ...ticket,
+    calledUserIds,
+  };
+  await addMemberToThread(ticket.channelId, target.id);
+  const safeName = actor.name.replace(/([*_`~|\\])/g, "\\$1");
+  await sendChannelMessage(ticket.channelId, {
+    content: `🔔 **${safeName}** called <@${target.id}> in to help with this ticket.`.slice(0, 2000),
+    allowed_mentions: { parse: [], users: [target.id] },
+  }).catch((error) => console.error("[tickets] Could not announce the call for help:", error));
+  return updated;
+}
+
+/**
+ * Sends a close request container to the ticket opener with Confirm and Keep
+ * open buttons. The request is stored so the website can show it too.
+ */
+export async function requestTicketClose(
+  ticket: TicketRecord,
+  actor: Actor,
+  config: BotConfig,
+  reason: string,
+): Promise<TicketRecord> {
+  if (ticket.status !== "open") {
+    throw new TicketError("closed", "This ticket is already closed.");
+  }
+  const trimmed = reason.trim().slice(0, 500);
+  if (!trimmed) {
+    throw new TicketError("reason", "Give a reason for closing the ticket.");
+  }
+  if (!canStaffReply(ticket, actor.id, actor.roles ?? [], config)) {
+    throw new TicketError(
+      "permission",
+      `This ticket is claimed by ${ticket.claimedByName ?? "another staff member"}. Only they (or a higher-ranked staff member) can request a close.`,
+    );
+  }
+  const store = getStore();
+  const closeRequest = {
+    reason: trimmed,
+    requestedBy: actor.id,
+    requestedByName: actor.name,
+    requestedAt: Date.now(),
+  };
+  const updated = (await store.updateTicket(ticket.id, { closeRequest })) ?? {
+    ...ticket,
+    closeRequest,
+  };
+  await sendChannelMessage(ticket.channelId, {
+    flags: MESSAGE_FLAG_COMPONENTS_V2,
+    components: renderCloseRequestComponents(config, updated),
+    allowed_mentions: { parse: [], users: [ticket.userId] },
+  }).catch((error) => console.error("[tickets] Could not send the close request:", error));
+  return updated;
 }
 
 export type CloseTicketInput = {

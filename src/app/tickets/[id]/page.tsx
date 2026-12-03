@@ -5,13 +5,15 @@ import {
   Clock,
   Download,
   ExternalLink,
+  BellRing,
   Hash,
   Lock,
   MessageSquare,
   User,
   UserCheck,
+  UserPlus,
 } from "lucide-react";
-import { canStaffReply } from "@shared/access";
+import { canStaffReply, staffRank } from "@shared/access";
 import { readConfig } from "@shared/config";
 import { getStore } from "@shared/store";
 import { formatDuration } from "@shared/stats";
@@ -76,22 +78,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   }
   mentionNames[user.id] = user.displayName;
 
-  const participants: ChatMember[] = [];
-  const participantIds = new Set<string>();
-  const candidateParticipants: ChatMember[] = [
-    { id: ticket.userId, name: ticket.username, username: ticket.username },
-    ...(ticket.claimedBy
-      ? [{ id: ticket.claimedBy, name: ticket.claimedByName ?? "Staff" }]
-      : []),
-    { id: user.id, name: user.displayName, username: user.username },
-  ];
-  for (const participant of candidateParticipants) {
-    if (!participantIds.has(participant.id)) {
-      participantIds.add(participant.id);
-      participants.push(participant);
-    }
-  }
-
+  const calledUserIds = Array.from(new Set(ticket.calledUserIds ?? []));
   const unknownMentionIds = new Set<string>();
   for (const message of messages) {
     for (const match of message.content.matchAll(/<@!?(\d+)>/g)) {
@@ -100,8 +87,30 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
       }
     }
   }
+  for (const calledId of calledUserIds) {
+    if (!mentionNames[calledId]) {
+      unknownMentionIds.add(calledId);
+    }
+  }
   if (unknownMentionIds.size > 0) {
     Object.assign(mentionNames, await resolveMemberNames(config, [...unknownMentionIds]));
+  }
+
+  const participants: ChatMember[] = [];
+  const participantIds = new Set<string>();
+  const candidateParticipants: ChatMember[] = [
+    { id: ticket.userId, name: ticket.username, username: ticket.username },
+    ...(ticket.claimedBy
+      ? [{ id: ticket.claimedBy, name: ticket.claimedByName ?? "Staff" }]
+      : []),
+    ...calledUserIds.map((id) => ({ id, name: mentionNames[id] ?? "Staff" })),
+    { id: user.id, name: user.displayName, username: user.username },
+  ];
+  for (const participant of candidateParticipants) {
+    if (!participantIds.has(participant.id)) {
+      participantIds.add(participant.id);
+      participants.push(participant);
+    }
   }
 
   const mentionedChannelIds = new Set<string>();
@@ -124,6 +133,14 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   }
 
   const canStaffAct = staff && canStaffReply(ticket, user.id, user.roles, config);
+  // Managing the claim (call / request close / release) belongs to the claimer
+  // or a strictly higher-ranked staff member. Called-in helpers can reply but
+  // do not get the management buttons.
+  const canManage =
+    staff &&
+    (!ticket.claimedBy ||
+      ticket.claimedBy === user.id ||
+      staffRank(user.roles, config) > (ticket.claimedByRank ?? 0));
   const canPost = owner || canStaffAct;
   const canClose = (owner && config.tickets.allowUserClose) || canStaffAct;
   // Only the person who opened the ticket and the staff member who claimed it
@@ -169,9 +186,11 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 ticketId={ticket.id}
                 status={ticket.status}
                 claimedBy={ticket.claimedBy}
+                claimedByName={ticket.claimedByName}
                 currentUserId={user.id}
                 canClaim={staff}
                 canClose={canClose}
+                canManage={canManage}
               />
             )}
           </div>
@@ -236,6 +255,19 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
               <DetailRow icon={UserCheck} label="Claimed by">
                 {ticket.claimedByName || <span className="text-ink-500">Nobody yet</span>}
               </DetailRow>
+              {calledUserIds.length > 0 && (
+                <DetailRow icon={UserPlus} label="Called in">
+                  {calledUserIds.map((id) => mentionNames[id] ?? id).join(", ")}
+                </DetailRow>
+              )}
+              {ticket.closeRequest && (
+                <DetailRow icon={BellRing} label="Close requested">
+                  {ticket.closeRequest.requestedByName}
+                  <span className="mt-0.5 block text-[11px] text-ink-500">
+                    {ticket.closeRequest.reason}
+                  </span>
+                </DetailRow>
+              )}
               <DetailRow icon={Clock} label="Opened">
                 {formatDate(ticket.createdAt)}
               </DetailRow>

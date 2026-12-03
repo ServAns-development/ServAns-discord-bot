@@ -76,7 +76,7 @@ export function staffRank(roles: string[], config: BotConfig): number {
  * are treated as rank 0 so any staff member can still step in.
  */
 export function canStaffReply(
-  ticket: Pick<TicketRecord, "claimedBy" | "claimedByRank">,
+  ticket: Pick<TicketRecord, "claimedBy" | "claimedByRank" | "calledUserIds">,
   actorId: string,
   roles: string[],
   config: BotConfig,
@@ -85,6 +85,11 @@ export function canStaffReply(
     return true;
   }
   if (ticket.claimedBy === actorId) {
+    return true;
+  }
+  // Staff explicitly pulled in with "Call for help" can help with the ticket
+  // even though they are not the claimer.
+  if (ticket.calledUserIds?.includes(actorId)) {
     return true;
   }
   return staffRank(roles, config) > (ticket.claimedByRank ?? 0);

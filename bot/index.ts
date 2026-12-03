@@ -297,6 +297,100 @@ async function handleCloseConfirm(interaction: any, ticketId: string): Promise<v
   }
 }
 
+async function handleCloseRequestDecision(
+  interaction: any,
+  ticketId: string,
+  requestedAt: number,
+  accept: boolean,
+): Promise<void> {
+  if (!interaction.deferred && !interaction.replied) {
+    await interaction.deferUpdate();
+  }
+  const config = await readConfig();
+  const store = getStore();
+  const ticket = await store.getTicket(ticketId);
+  if (!ticket || ticket.status !== "open") {
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: renderNotice("Already closed", "This ticket is no longer open.", "#ed4245") as never,
+    });
+    return;
+  }
+  const request = ticket.closeRequest;
+  if (!request || (Number.isFinite(requestedAt) && request.requestedAt !== requestedAt)) {
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: renderNotice(
+        "Request replaced",
+        "This close request is no longer active. Ask a team member for a new one.",
+        "#ed4245",
+      ) as never,
+    });
+    return;
+  }
+  const isOpener = ticket.userId === interaction.user.id;
+  if (!isOpener && !canStaffReply(ticket, interaction.user.id, rolesOf(interaction), config)) {
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: renderNotice(
+        "No permission",
+        "Only the person who opened the ticket can answer this close request.",
+        "#ed4245",
+      ) as never,
+    });
+    return;
+  }
+
+  if (!accept) {
+    await store.updateTicket(ticket.id, { closeRequest: null });
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: renderNotice(
+        "Ticket stays open",
+        "The close request was declined. Reply in the thread if you still need help.",
+        "#3291ff",
+      ) as never,
+      allowedMentions: { parse: [] },
+    });
+    if (interaction.channel && "send" in interaction.channel) {
+      await interaction.channel
+        .send(
+          `<@${interaction.user.id}> declined the close request. The ticket stays open.`,
+        )
+        .then((message: any) =>
+          setTimeout(() => void message.delete().catch(() => undefined), 6_000),
+        )
+        .catch(() => undefined);
+    }
+    return;
+  }
+
+  await interaction.editReply({
+    flags: MessageFlags.IsComponentsV2,
+    components: renderNotice(
+      "Closing ticket",
+      "Thanks! Saving the transcript and closing this ticket now.",
+      "#3ba55d",
+    ) as never,
+    allowedMentions: { parse: [] },
+  });
+  try {
+    await closeTicket({
+      config,
+      ticket,
+      actor: { id: interaction.user.id, name: displayName(interaction) },
+      reason: request.reason || "Closed after a staff close request",
+    });
+  } catch (error) {
+    console.error("[bot] Close request failed:", error);
+    if (interaction.channel) {
+      await interaction.channel
+        .send("Could not finish closing this ticket. A team member should check the bot logs.")
+        .catch(() => undefined);
+    }
+  }
+}
+
 async function handleCommand(interaction: ChatInputCommandInteraction): Promise<void> {
   if (!interaction.deferred && !interaction.replied) {
     // /stats is public; everything else replies ephemerally.
@@ -482,7 +576,7 @@ async function main(): Promise<void> {
       if (!interaction.isButton()) {
         return;
       }
-      const [action, value] = interaction.customId.split(":");
+      const [action, value, stamp] = interaction.customId.split(":");
       if (action === "ticket_open" && value) {
         await handleOpenTicket(interaction, value);
       } else if (action === "ticket_claim" && value) {
@@ -491,6 +585,10 @@ async function main(): Promise<void> {
         await handleClosePrompt(interaction, value);
       } else if (action === "ticket_confirm" && value) {
         await handleCloseConfirm(interaction, value);
+      } else if (action === "ticket_cr_accept" && value) {
+        await handleCloseRequestDecision(interaction, value, Number(stamp), true);
+      } else if (action === "ticket_cr_decline" && value) {
+        await handleCloseRequestDecision(interaction, value, Number(stamp), false);
       } else if (action === "ticket_cancel") {
         await interaction.update({
           flags: MessageFlags.IsComponentsV2,

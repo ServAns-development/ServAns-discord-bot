@@ -86,6 +86,13 @@ export type BotConfig = {
 
 export type TicketStatus = "open" | "closed";
 
+export type TicketCloseRequest = {
+  reason: string;
+  requestedBy: string;
+  requestedByName: string;
+  requestedAt: number;
+};
+
 export type TicketRecord = {
   id: string;
   number: number;
@@ -106,6 +113,10 @@ export type TicketRecord = {
    * as rank 0 so any staff member can step in.
    */
   claimedByRank: number | null;
+  /** Staff ids invited to the thread with "Call for help". */
+  calledUserIds?: string[];
+  /** Pending close request shown to the opener with confirm/cancel buttons. */
+  closeRequest?: TicketCloseRequest | null;
   status: TicketStatus;
   createdAt: number;
   firstResponseAt: number | null;

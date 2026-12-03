@@ -297,6 +297,53 @@ export function renderTicketComponents(
   ];
 }
 
+/**
+ * Container posted in the thread when staff ask the opener to close the
+ * ticket. The opener confirms or declines with the buttons underneath.
+ */
+export function renderCloseRequestComponents(
+  config: BotConfig,
+  ticket: Pick<TicketRecord, "id" | "number" | "closeRequest">,
+): Record<string, unknown>[] {
+  const request = ticket.closeRequest;
+  const reason = request?.reason?.trim() || "No reason was provided.";
+  const requestedBy = request?.requestedByName ?? "A team member";
+  const requestedAt = request?.requestedAt ?? 0;
+  const number = String(ticket.number).padStart(4, "0");
+
+  return [
+    {
+      type: COMPONENT.CONTAINER,
+      accent_color: hexToInt(config.panel.accentColor),
+      components: [
+        textDisplay(`## Close ticket #${number}?`),
+        textDisplay(`${requestedBy} has asked to close this ticket.\n**Reason:** ${reason}`),
+        { type: COMPONENT.SEPARATOR, divider: true, spacing: 1 },
+        textDisplay(
+          "If your issue is solved, confirm below. If you still need help, keep the ticket open and reply in this thread.",
+        ),
+        {
+          type: COMPONENT.ACTION_ROW,
+          components: [
+            {
+              type: COMPONENT.BUTTON,
+              style: 4,
+              label: "Confirm close",
+              custom_id: `ticket_cr_accept:${ticket.id}:${requestedAt}`.slice(0, 100),
+            },
+            {
+              type: COMPONENT.BUTTON,
+              style: 2,
+              label: "Keep open",
+              custom_id: `ticket_cr_decline:${ticket.id}:${requestedAt}`.slice(0, 100),
+            },
+          ],
+        },
+      ],
+    },
+  ];
+}
+
 /** Small Components V2 notice used for interaction replies. */
 export function renderNotice(
   title: string,

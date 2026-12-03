@@ -156,7 +156,7 @@ Change the four role lists under **Roles & access** in the config manager or in 
   reply or close it; staff with a **strictly higher rank** (moderator < CEO < administrator) can step
   in.
 - **Release claim** unclaims the ticket, removes the former claimer from the thread and puts it back
-  in the unclaimed queue.
+  in the unclaimed queue. Claim and unclaim events are added to the website conversation timeline.
 - **Call for help** adds another member to the private thread and pings them. Called members can
   reply to the ticket even though they are not the claimer.
 - **Request close** sends the opener a container with the reason and **Confirm close** / **Keep

@@ -9,6 +9,8 @@ import {
   Loader2,
   RefreshCw,
   Send,
+  Undo2,
+  UserCheck,
   XCircle,
 } from "lucide-react";
 import type { TicketMessage } from "@shared/types";
@@ -87,6 +89,18 @@ function eventAppearance(kind: string): {
   icon: typeof BellRing;
   className: string;
 } {
+  if (kind === "claimed") {
+    return {
+      icon: UserCheck,
+      className: "border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-200",
+    };
+  }
+  if (kind === "unclaimed") {
+    return {
+      icon: Undo2,
+      className: "border-white/10 bg-white/[0.04] text-ink-300",
+    };
+  }
   if (kind === "close-request-denied") {
     return {
       icon: XCircle,

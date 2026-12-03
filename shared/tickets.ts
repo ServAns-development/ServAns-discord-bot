@@ -396,6 +396,7 @@ export async function claimTicket(
   // the dashboard instead.
   await addMemberToThread(ticket.channelId, actor.id);
   await announceClaim(ticket.channelId, actor.name);
+  await recordTicketEvent(updated, "claimed", actor.name, `Ticket claimed by ${actor.name}.`);
   await refreshTicketMessage(config, updated).catch(() => undefined);
   return updated;
 }
@@ -461,6 +462,12 @@ export async function unclaimTicket(
     content: `🔓 **${safeName}** released this ticket. It is unclaimed again.`.slice(0, 2000),
     allowed_mentions: { parse: [] },
   }).catch((error) => console.error("[tickets] Could not announce the unclaim:", error));
+  await recordTicketEvent(
+    updated,
+    "unclaimed",
+    actor.name,
+    `Claim released by ${actor.name}. The ticket is unclaimed again.`,
+  );
   await refreshTicketMessage(config, updated).catch(() => undefined);
   return updated;
 }

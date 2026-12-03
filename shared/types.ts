@@ -140,6 +140,8 @@ export type TicketAttachment = {
  * mirrored back here by the gateway process.
  */
 export type TicketEventKind =
+  | "claimed"
+  | "unclaimed"
   | "close-request"
   | "close-request-denied"
   | "close-request-accepted";

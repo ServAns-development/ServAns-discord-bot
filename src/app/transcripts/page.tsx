@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Download, FileText } from "lucide-react";
 import { readConfig } from "@shared/config";
 import { getStore } from "@shared/store";
+import type { TicketTag } from "@shared/types";
 import { AppShell } from "@/components/app-shell";
 import { PageHeader } from "@/components/ui";
 import { formatDate, ticketNumber } from "@/lib/format";
@@ -10,12 +11,21 @@ import { requireTicketStaff } from "@/lib/session";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Transcripts" };
 
+function chipStyle(color: string): React.CSSProperties {
+  return {
+    backgroundColor: `${color}22`,
+    borderColor: `${color}55`,
+    color,
+  };
+}
+
 export default async function TranscriptsPage() {
   const user = await requireTicketStaff();
   const config = await readConfig();
   const store = getStore();
   await store.init();
   const tickets = (await store.listTickets()).filter((ticket) => ticket.hasTranscript);
+  const tagById = new Map(config.tickets.tags.map((tag) => [tag.id, tag]));
 
   return (
     <AppShell user={user}>
@@ -36,51 +46,86 @@ export default async function TranscriptsPage() {
           </div>
         ) : (
           <div className="card overflow-hidden">
-            <div className="hidden grid-cols-[90px_minmax(0,1.2fr)_minmax(0,1fr)_120px_170px_110px] gap-3 border-b border-white/[0.07] px-4 py-2.5 text-[10px] font-medium uppercase tracking-wider text-ink-500 lg:grid">
+            <div className="hidden grid-cols-[80px_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_80px_180px_110px] gap-3 border-b border-white/[0.07] px-4 py-2.5 text-[10px] font-medium uppercase tracking-wider text-ink-500 lg:grid">
               <span>Ticket</span>
               <span>Category</span>
               <span>Opened by</span>
+              <span>Claimed by</span>
               <span>Messages</span>
               <span>Closed</span>
               <span className="text-right">Transcript</span>
             </div>
             <div className="divide-y divide-white/[0.05]">
-              {tickets.map((ticket) => (
-                <div
-                  key={ticket.id}
-                  className="grid gap-2 px-4 py-3 lg:grid-cols-[90px_minmax(0,1.2fr)_minmax(0,1fr)_120px_170px_110px] lg:items-center lg:gap-3"
-                >
-                  <Link
-                    href={`/tickets/${ticket.id}`}
-                    className="font-mono text-xs text-ink-300 hover:text-white"
+              {tickets.map((ticket) => {
+                const ticketTags = (ticket.tags ?? [])
+                  .map((id) => tagById.get(id))
+                  .filter((tag): tag is TicketTag => Boolean(tag));
+                return (
+                  <div
+                    key={ticket.id}
+                    className="grid gap-2 px-4 py-3 lg:grid-cols-[80px_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_80px_180px_110px] lg:items-center lg:gap-3"
                   >
-                    {ticketNumber(ticket.number)}
-                  </Link>
-                  <Link href={`/tickets/${ticket.id}`} className="truncate text-sm text-white">
-                    {ticket.categoryLabel}
-                  </Link>
-                  <span className="truncate text-xs text-ink-300">{ticket.username}</span>
-                  <span className="text-xs text-ink-400">{ticket.messageCount}</span>
-                  <span className="text-xs text-ink-400">
-                    {ticket.closedAt ? formatDate(ticket.closedAt) : "—"}
-                  </span>
-                  <div className="flex gap-2 lg:justify-end">
                     <Link
                       href={`/tickets/${ticket.id}`}
-                      className="btn-secondary h-7 px-2.5 text-[11px]"
+                      className="font-mono text-xs text-ink-300 hover:text-white"
                     >
-                      <FileText className="h-3 w-3" /> View
+                      {ticketNumber(ticket.number)}
                     </Link>
-                    <a
-                      href={`/api/tickets/${ticket.id}/transcript`}
-                      className="btn-ghost h-7 px-2 text-[11px]"
-                      title="Download HTML"
-                    >
-                      <Download className="h-3 w-3" />
-                    </a>
+                    <div className="min-w-0">
+                      <Link
+                        href={`/tickets/${ticket.id}`}
+                        className="block truncate text-sm text-white"
+                      >
+                        {ticket.categoryLabel}
+                      </Link>
+                      {ticketTags.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {ticketTags.map((tag) => (
+                            <span
+                              key={tag.id}
+                              className="rounded-full border px-1.5 py-0.5 text-[9px] font-medium"
+                              style={chipStyle(tag.color)}
+                            >
+                              {tag.label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <span className="truncate text-xs text-ink-300">{ticket.username}</span>
+                    <span className="truncate text-xs text-ink-400">
+                      {ticket.claimedByName || <span className="text-ink-600">Unclaimed</span>}
+                    </span>
+                    <span className="text-xs text-ink-400">{ticket.messageCount}</span>
+                    <div className="min-w-0 text-xs text-ink-400">
+                      <span>{ticket.closedAt ? formatDate(ticket.closedAt) : "—"}</span>
+                      {ticket.closeReason && (
+                        <span
+                          className="mt-0.5 block truncate text-[10px] text-ink-500"
+                          title={ticket.closeReason}
+                        >
+                          Reason: {ticket.closeReason}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex gap-2 lg:justify-end">
+                      <Link
+                        href={`/tickets/${ticket.id}`}
+                        className="btn-secondary h-7 px-2.5 text-[11px]"
+                      >
+                        <FileText className="h-3 w-3" /> View
+                      </Link>
+                      <a
+                        href={`/api/tickets/${ticket.id}/transcript`}
+                        className="btn-ghost h-7 px-2 text-[11px]"
+                        title="Download HTML"
+                      >
+                        <Download className="h-3 w-3" />
+                      </a>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

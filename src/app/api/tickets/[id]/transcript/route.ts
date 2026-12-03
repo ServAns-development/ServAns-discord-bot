@@ -1,4 +1,6 @@
+import { readConfig } from "@shared/config";
 import { getStore } from "@shared/store";
+import { buildTranscriptHtml } from "@shared/transcript";
 import { apiUser, jsonError } from "@/lib/api";
 
 export const runtime = "nodejs";
@@ -18,10 +20,15 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!user.access.canUseTickets && ticket.userId !== user.id) {
     return jsonError("You do not have permission to view this transcript", 403);
   }
-  const html = await store.getTranscript(id);
-  if (!html) {
+  const stored = await store.getTranscript(id);
+  if (!stored) {
     return jsonError("No transcript is available for this ticket", 404);
   }
+  const messages = await store.listMessages(id);
+  const html =
+    messages.length > 0
+      ? buildTranscriptHtml(await readConfig(), ticket, messages)
+      : stored;
   return new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",

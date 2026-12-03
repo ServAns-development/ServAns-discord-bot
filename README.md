@@ -190,8 +190,10 @@ joins, so **Server Members Intent** must be enabled in the Discord developer por
 
 ### Transcripts
 
-`/transcripts` lists every closed ticket with a saved transcript. Open one to read it in the
-dashboard or download the HTML. The opener can also download their own ticket transcript.
+`/transcripts` lists every closed ticket with a saved transcript, including who claimed it, its tags
+and the close reason. Open one to read it in the dashboard or download the HTML. The opener can also
+download their own ticket transcript. Transcripts are rebuilt from the stored conversation on view,
+so older tickets pick up newly added metadata like tags.
 
 ---
 

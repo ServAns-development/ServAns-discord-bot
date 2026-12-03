@@ -17,6 +17,7 @@ import { canStaffReply, staffRank } from "@shared/access";
 import { readConfig } from "@shared/config";
 import { getStore } from "@shared/store";
 import { formatDuration } from "@shared/stats";
+import { buildTranscriptHtml } from "@shared/transcript";
 import { AppShell } from "@/components/app-shell";
 import { StatusBadge } from "@/components/ui";
 import { TicketActions } from "@/components/ticket-actions";
@@ -63,8 +64,14 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   }
 
   const config = await readConfig();
-  const transcript = ticket.hasTranscript ? await store.getTranscript(ticket.id) : null;
   const messages = await store.listMessages(ticket.id);
+  const storedTranscript = ticket.hasTranscript ? await store.getTranscript(ticket.id) : null;
+  // Rebuild from the stored messages so older transcripts also pick up newer
+  // metadata such as the claimer, tags and close reason.
+  const transcript =
+    storedTranscript && messages.length > 0
+      ? buildTranscriptHtml(config, ticket, messages)
+      : storedTranscript;
 
   // Friendly names for @/# tokens in stored messages. Every author is known,
   // plus the opener/claimer/current viewer; other mentioned members fall back

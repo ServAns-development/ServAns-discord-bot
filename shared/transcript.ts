@@ -61,6 +61,17 @@ export function buildTranscriptHtml(
     .slice()
     .sort((a, b) => a.createdAt - b.createdAt);
   const rows = ordered.map(messageHtml).join("\n");
+  const tags = (ticket.tags ?? [])
+    .map((id) => config.tickets.tags.find((tag) => tag.id === id))
+    .filter((tag): tag is NonNullable<typeof tag> => Boolean(tag));
+  const tagsHtml = tags
+    .map(
+      (tag) =>
+        `<span class="tag" style="color:${escapeHtml(tag.color)};background:${escapeHtml(
+          tag.color,
+        )}22;border-color:${escapeHtml(tag.color)}55">${escapeHtml(tag.label)}</span>`,
+    )
+    .join("");
 
   return `<!doctype html>
 <html lang="en">
@@ -87,6 +98,8 @@ export function buildTranscriptHtml(
     gap: 12px 24px; font-size: 13px;
   }
   .meta-card span { color: #71717a; display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 3px; }
+  .meta-card .wide { grid-column: 1 / -1; }
+  .tag { display: inline-block; border: 1px solid; border-radius: 999px; padding: 1px 8px; font-size: 10px; font-weight: 600; margin: 0 6px 4px 0; }
   .messages { border: 1px solid rgba(255,255,255,.08); border-radius: 12px; overflow: hidden; }
   .message { display: flex; gap: 12px; padding: 14px 16px; border-top: 1px solid rgba(255,255,255,.05); }
   .message:first-child { border-top: 0; }
@@ -116,9 +129,11 @@ export function buildTranscriptHtml(
       <div><span>Opened by</span>${escapeHtml(ticket.username)} (${escapeHtml(ticket.userId)})</div>
       <div><span>Opened</span>${escapeHtml(formatDate(ticket.createdAt))}</div>
       <div><span>Claimed by</span>${escapeHtml(ticket.claimedByName || "Unclaimed")}</div>
+      <div><span>Tags</span>${tagsHtml || "None"}</div>
       <div><span>Closed by</span>${escapeHtml(ticket.closedByName || "Unknown")}</div>
       <div><span>Closed</span>${escapeHtml(ticket.closedAt ? formatDate(ticket.closedAt) : "Open")}</div>
       <div><span>Messages</span>${ordered.length}</div>
+      <div class="wide"><span>Close reason</span>${escapeHtml(ticket.closeReason || "No reason provided")}</div>
     </div>
     <div class="messages">
       ${rows || '<div class="empty">No messages were captured before the ticket closed.</div>'}

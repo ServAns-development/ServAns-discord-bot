@@ -23,6 +23,8 @@ import { WelcomeEditor } from "./welcome-editor";
 
 type Tab = "container" | "welcome" | "categories" | "general" | "roles";
 
+export type EditorMode = "containers" | "config";
+
 const TABS: { id: Tab; label: string; icon: typeof LayoutTemplate }[] = [
   { id: "container", label: "Container", icon: LayoutTemplate },
   { id: "welcome", label: "Welcome", icon: PartyPopper },
@@ -31,28 +33,37 @@ const TABS: { id: Tab; label: string; icon: typeof LayoutTemplate }[] = [
   { id: "roles", label: "Roles & access", icon: ShieldCheck },
 ];
 
+const TAB_GROUPS: Record<EditorMode, Tab[]> = {
+  containers: ["container", "welcome"],
+  config: ["general", "categories", "roles"],
+};
+
 type Notice = { tone: "ok" | "error"; text: string } | null;
 
 export function EditorWorkspace({
+  mode = "containers",
   initialConfig,
   channels,
   roles,
   guildName,
   guildError,
 }: {
+  mode?: EditorMode;
   initialConfig: BotConfig;
   channels: ChannelOption[];
   roles: RoleOption[];
   guildName: string | null;
   guildError: string | null;
 }) {
+  const isConfig = mode === "config";
   const [config, setConfig] = useState<BotConfig>(initialConfig);
   const [saved, setSaved] = useState(JSON.stringify(initialConfig));
-  const [tab, setTab] = useState<Tab>("container");
+  const [tab, setTab] = useState<Tab>(isConfig ? "general" : "container");
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
 
+  const visibleTabs = TABS.filter((entry) => TAB_GROUPS[mode].includes(entry.id));
   const dirty = JSON.stringify(config) !== saved;
 
   async function persist(showNotice = true): Promise<BotConfig | null> {
@@ -143,10 +154,12 @@ export function EditorWorkspace({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium uppercase tracking-wider text-ink-500">
-            {config.appName} · Admin
+            {config.appName} · {isConfig ? "Configuration" : "Admin"}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-white">Container editor</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-white">
+              {isConfig ? "Config manager" : "Container editor"}
+            </h1>
             {dirty && (
               <span className="badge border-amber-400/20 bg-amber-400/10 text-amber-300">
                 Unsaved changes
@@ -154,11 +167,21 @@ export function EditorWorkspace({
             )}
           </div>
           <p className="mt-1 max-w-2xl text-sm text-ink-400">
-            Design the ticket panel, welcome container, dropdown categories, roles and behaviour.
+            {isConfig
+              ? "Manage server settings, ticket categories, roles and dashboard access."
+              : "Design the ticket panel and welcome container, then publish or send them to Discord."}{" "}
             Everything is stored in <code className="kbd">MongoDB</code>.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link href={isConfig ? "/editor" : "/config"} className="btn-ghost">
+            {isConfig ? (
+              <LayoutTemplate className="h-4 w-4" />
+            ) : (
+              <Settings2 className="h-4 w-4" />
+            )}
+            {isConfig ? "Container editor" : "Config manager"}
+          </Link>
           <Link href="/tickets" className="btn-ghost">
             <Ticket className="h-4 w-4" /> Tickets
           </Link>
@@ -171,15 +194,17 @@ export function EditorWorkspace({
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             Save
           </button>
-          <button
-            type="button"
-            onClick={publish}
-            disabled={saving || publishing}
-            className="btn-primary"
-          >
-            {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            Publish panel
-          </button>
+          {!isConfig && (
+            <button
+              type="button"
+              onClick={publish}
+              disabled={saving || publishing}
+              className="btn-primary"
+            >
+              {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              Publish panel
+            </button>
+          )}
         </div>
       </div>
 
@@ -217,7 +242,7 @@ export function EditorWorkspace({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="segmented">
-          {TABS.map((entry) => (
+          {visibleTabs.map((entry) => (
             <button
               key={entry.id}
               type="button"
@@ -391,8 +416,8 @@ export function EditorWorkspace({
             <div className="card p-4">
               <p className="text-sm font-medium text-white">Publishing</p>
               <p className="mt-1 text-xs leading-5 text-ink-500">
-                Save stores the configuration in MongoDB. Publish saves and then sends the container
-                to the selected panel channel. Publishing again edits the same message.
+                Save stores the configuration in MongoDB. Open the <strong>Container editor</strong>{" "}
+                to publish the panel or send a one-off copy to a channel.
               </p>
             </div>
             {guildName && (
@@ -416,7 +441,7 @@ export function EditorWorkspace({
               <p className="text-sm font-medium text-white">Administrators</p>
             </div>
             <p className="mb-2 mt-1 text-xs leading-5 text-ink-500">
-              Full access: tickets, statistics and the container editor.
+              Full access: tickets, statistics, the container editor and config manager.
             </p>
             <RolePicker
               selected={config.roles.adminRoleIds}
@@ -431,7 +456,7 @@ export function EditorWorkspace({
               <p className="text-sm font-medium text-white">CEOs</p>
             </div>
             <p className="mb-2 mt-1 text-xs leading-5 text-ink-500">
-              Same full access as administrators, including statistics and the editor.
+              Same full access as administrators, including statistics, the editor and config manager.
             </p>
             <RolePicker
               selected={config.roles.ceoRoleIds}
@@ -446,7 +471,8 @@ export function EditorWorkspace({
               <p className="text-sm font-medium text-white">Discord moderators</p>
             </div>
             <p className="mb-2 mt-1 text-xs leading-5 text-ink-500">
-              Can view the dashboard and handle tickets. No editor or statistics access.
+              Can view the dashboard and handle tickets. No editor, config manager or statistics
+              access.
             </p>
             <RolePicker
               selected={config.roles.moderatorRoleIds}

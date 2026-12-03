@@ -10,6 +10,7 @@ import {
   LifeBuoy,
   LogOut,
   MessageCircle,
+  Settings2,
   ShieldCheck,
 } from "lucide-react";
 import { Logo } from "./logo";
@@ -107,7 +108,20 @@ export function AppSidebar({
           <NavLink href="/tickets/stats" label="Statistics" icon={BarChart3} active={pathname.startsWith("/tickets/stats")} />
         )}
         {canEdit && (
-          <NavLink href="/editor" label="Container editor" icon={LayoutTemplate} active={pathname.startsWith("/editor")} />
+          <NavLink
+            href="/editor"
+            label="Container editor"
+            icon={LayoutTemplate}
+            active={pathname.startsWith("/editor")}
+          />
+        )}
+        {canEdit && (
+          <NavLink
+            href="/config"
+            label="Config manager"
+            icon={Settings2}
+            active={pathname.startsWith("/config")}
+          />
         )}
       </nav>
 
@@ -118,7 +132,7 @@ export function AppSidebar({
         </div>
         <p className="mt-1.5 text-[11px] leading-5 text-ink-500">
           {canEdit
-            ? "Full access to tickets, statistics and the container editor."
+            ? "Full access to tickets, statistics, the container editor and config manager."
             : canViewStats
               ? "Access to every ticket and team statistics."
               : isStaff

@@ -22,7 +22,8 @@ dashboard — no code changes, no restart.
 | Welcome | A Components V2 welcome container posted when a member joins |
 | Dashboard | `/tickets` inbox for staff and “My tickets” for members |
 | Statistics | `/tickets/stats` for admins/CEOs: volume, response times, categories, most handled |
-| Editor | `/editor` for admins/CEOs: panel channel, container blocks, image uploads, welcome, categories, roles |
+| Container editor | `/editor` for admins/CEOs: panel channel, container blocks, image uploads, welcome |
+| Config manager | `/config` for admins/CEOs: categories, roles, channels and ticket behaviour |
 | Access | Live Discord role checks; admins/CEOs everything, moderators handle tickets, members see their own |
 | Storage | MongoDB for configuration, tickets, messages, transcripts and uploaded images |
 
@@ -104,9 +105,10 @@ IDs. The dashboard can also list the guild's channels and roles once `DISCORD_TO
 
 ### 4. Publish the panel
 
-Open `/editor`, choose the panel channel in **Container**, adjust the container and categories,
-then press **Publish panel**. The bot posts the panel in that channel. Publishing again edits the
-same message, so you do not create duplicates.
+Open `/editor`, choose the panel channel in **Container**, adjust the container, then press
+**Publish panel**. The bot posts the panel in that channel. Publishing again edits the same message,
+so you do not create duplicates. Categories and server settings live in the separate `/config`
+manager.
 
 ---
 
@@ -116,12 +118,12 @@ The role IDs you provided are already in `config.json`:
 
 | Role | ID | Access |
 | --- | --- | --- |
-| Administrator | `1577028444393447594` | Everything: tickets, statistics, container editor |
-| CEO | `1577005712947683358` | Everything: tickets, statistics, container editor |
+| Administrator | `1577028444393447594` | Everything: tickets, statistics, container editor, config manager |
+| CEO | `1577005712947683358` | Everything: tickets, statistics, container editor, config manager |
 | Discord Moderator | `1577027972211286036` | Tickets inbox; claims and closes tickets |
 | Ticket access | `1577027972211286036` (same by default) | Extra roles that may open `/tickets` |
 
-- `/editor` and the statistics page are **admin + CEO only**.
+- `/editor`, `/config` and the statistics page are **admin + CEO only**.
 - Staff (admins, CEOs, moderators and every role in `roles.ticketAccessRoleIds`) see every ticket.
 - Any other signed-in server member sees **My tickets**: only the conversations they opened, and
   can reply to them from the website.
@@ -132,7 +134,7 @@ The role IDs you provided are already in `config.json`:
 - A signed-in user with no allowed role still reaches their own ticket conversations; staff tools
   stay hidden.
 
-Change the four role lists under **Roles & access** in the editor or in `config.json`.
+Change the four role lists under **Roles & access** in the config manager or in `config.json`.
 
 ---
 
@@ -180,7 +182,7 @@ dashboard or download the HTML. The opener can also download their own ticket tr
 
 ## Container editor
 
-`/editor` is a visual editor for Discord Components V2:
+`/editor` is a visual editor for Discord Components V2 containers:
 
 - **Container** — choose the channel the panel is sent to, the accent colour and an ordered list
   of blocks:
@@ -188,12 +190,8 @@ dashboard or download the HTML. The opener can also download their own ticket tr
   - **Section** — text plus an uploaded picture or image URL.
   - **Separator** — small/large spacing, optional divider line.
   - **Media gallery** — up to 10 uploaded pictures or image URLs with alt text.
-  - **Ticket dropdown** — choose which categories appear, or leave empty to include all.
+  - **Ticket dropdown** — which categories appear, or leave empty to include all.
 - **Welcome** — enable the join message, choose its channel, accent and blocks.
-- **Categories** — label, slug, emoji, thread channel, ping roles, extra staff roles and welcome text.
-- **General** — guild ID, transcript channel, new-ticket notification channel, default thread
-  channel, channel name template, open-ticket limit, user-close setting.
-- **Roles & access** — the four role lists.
 
 The Container tab also has **Send a one-off copy**, which posts the current container to any text
 channel without changing the saved panel. This is handy for announcements and custom posts.
@@ -201,6 +199,18 @@ channel without changing the saved panel. This is handy for announcements and cu
 Images are uploaded from the editor and stored in MongoDB, so they work on Vercel and stay available
 to Discord. The live preview mirrors Discord's Components V2 layout. Press **Save** (`Ctrl/Cmd + S`)
 to store the configuration in MongoDB, or **Publish panel** to save and send/edit the panel message.
+
+## Config manager
+
+`/config` holds everything that is not part of the container itself:
+
+- **General** — guild ID, transcript channel, new-ticket notification channel, default thread
+  channel, channel name template, open-ticket limit, user-close setting.
+- **Categories** — label, slug, emoji, thread channel, ping roles, extra staff roles and welcome text.
+- **Roles & access** — the four role lists.
+
+Both pages read and write the same MongoDB configuration, so saving in one is immediately visible in
+the other.
 
 Discord limits a message to 40 total components; keep the block/category count sensible.
 
@@ -311,7 +321,7 @@ shared/panel.ts           Components V2 panel, welcome and ticket renderers
 shared/tickets.ts         Open, claim, close, web messages, transcripts, publish panel
 shared/stats.ts           Statistics and “most tickets handled”
 shared/transcript.ts      Styled HTML transcripts
-src/app/                  Dashboard routes (/tickets, /transcripts, /editor, OAuth, APIs)
+src/app/                  Dashboard routes (/tickets, /transcripts, /editor, /config, OAuth, APIs)
 src/components/editor/    Container, welcome, category and role editors
 config.json               Seed values, imported into MongoDB on first read
 .env                      Secrets (not committed)

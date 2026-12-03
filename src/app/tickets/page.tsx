@@ -1,5 +1,13 @@
 import Link from "next/link";
-import { BarChart3, Clock, LayoutTemplate, LifeBuoy, Ticket, UserCheck } from "lucide-react";
+import {
+  BarChart3,
+  Clock,
+  LayoutTemplate,
+  LifeBuoy,
+  Settings2,
+  Ticket,
+  UserCheck,
+} from "lucide-react";
 import { readConfig } from "@shared/config";
 import { getStore } from "@shared/store";
 import { computeStats, formatDuration } from "@shared/stats";
@@ -40,9 +48,14 @@ export default async function TicketsPage() {
                 </Link>
               )}
               {user.access.canEdit && (
-                <Link href="/editor" className="btn-primary">
-                  <LayoutTemplate className="h-4 w-4" /> Container editor
-                </Link>
+                <>
+                  <Link href="/config" className="btn-secondary">
+                    <Settings2 className="h-4 w-4" /> Config manager
+                  </Link>
+                  <Link href="/editor" className="btn-primary">
+                    <LayoutTemplate className="h-4 w-4" /> Container editor
+                  </Link>
+                </>
               )}
             </>
           }

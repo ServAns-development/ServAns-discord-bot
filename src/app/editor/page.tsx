@@ -15,6 +15,7 @@ export default async function EditorPage() {
   return (
     <AppShell user={user}>
       <EditorWorkspace
+        mode="containers"
         initialConfig={config}
         channels={guild.channels}
         roles={guild.roles}

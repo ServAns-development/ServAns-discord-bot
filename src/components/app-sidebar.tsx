@@ -9,6 +9,7 @@ import {
   LayoutTemplate,
   LifeBuoy,
   LogOut,
+  Megaphone,
   MessageCircle,
   Settings2,
   ShieldCheck,
@@ -106,6 +107,14 @@ export function AppSidebar({
         )}
         {canViewStats && (
           <NavLink href="/tickets/stats" label="Statistics" icon={BarChart3} active={pathname.startsWith("/tickets/stats")} />
+        )}
+        {canEdit && (
+          <NavLink
+            href="/changelog"
+            label="Changelog"
+            icon={Megaphone}
+            active={pathname.startsWith("/changelog")}
+          />
         )}
         {canEdit && (
           <NavLink

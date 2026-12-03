@@ -92,5 +92,11 @@
         "content": "Glad to have you here. Take a look around, check the rules and say hello. If you need anything, open a ticket from the support panel."
       }
     ]
+  },
+  "changelog": {
+    "channelId": "",
+    "premiumChannelId": "",
+    "pingRoleIds": [],
+    "premiumPingRoleIds": []
   }
 }

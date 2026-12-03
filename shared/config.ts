@@ -44,6 +44,11 @@ function idList(value: unknown, fallback: string[] = []): string[] {
   );
 }
 
+function channelId(value: unknown): string {
+  const raw = text(value).trim();
+  return /^\d{5,25}$/.test(raw) ? raw : "";
+}
+
 function slug(value: unknown, fallback: string): string {
   const raw = text(value)
     .toLowerCase()
@@ -185,6 +190,9 @@ export function normalizeConfig(input: unknown): BotConfig {
     string,
     unknown
   >;
+  const rawChangelog = (raw.changelog && typeof raw.changelog === "object"
+    ? raw.changelog
+    : {}) as Record<string, unknown>;
 
   const usedIds = new Set<string>();
   const categories = (Array.isArray(rawTickets.categories) ? rawTickets.categories : fallback.tickets.categories)
@@ -267,6 +275,15 @@ export function normalizeConfig(input: unknown): BotConfig {
         : "",
       accentColor: color(rawWelcome.accentColor, fallback.welcome.accentColor),
       blocks: welcomeBlocks,
+    },
+    changelog: {
+      channelId: channelId(rawChangelog.channelId),
+      premiumChannelId: channelId(rawChangelog.premiumChannelId),
+      pingRoleIds: idList(rawChangelog.pingRoleIds, fallback.changelog.pingRoleIds),
+      premiumPingRoleIds: idList(
+        rawChangelog.premiumPingRoleIds,
+        fallback.changelog.premiumPingRoleIds,
+      ),
     },
   };
 

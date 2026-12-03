@@ -83,6 +83,19 @@ export type TicketsConfig = {
   tags: TicketTag[];
 };
 
+export type ChangelogTarget = "standard" | "premium";
+
+export type ChangelogConfig = {
+  /** Channel that receives regular changelog containers. */
+  channelId: string;
+  /** Channel that receives premium changelog containers. */
+  premiumChannelId: string;
+  /** Roles pinged when a regular changelog is posted. */
+  pingRoleIds: string[];
+  /** Roles pinged when a premium changelog is posted. */
+  premiumPingRoleIds: string[];
+};
+
 export type BotConfig = {
   appName: string;
   guildId: string;
@@ -92,6 +105,7 @@ export type BotConfig = {
   /** Draft container used by the Container editor's Create tab. */
   customPanel: PanelConfig;
   welcome: WelcomeConfig;
+  changelog: ChangelogConfig;
 };
 
 export type TicketStatus = "open" | "closed";
@@ -335,5 +349,11 @@ export const DEFAULT_CONFIG: BotConfig = {
           "Glad to have you here. Take a look around, check the rules and say hello. If you need anything, open a ticket from the support panel.",
       },
     ],
+  },
+  changelog: {
+    channelId: "",
+    premiumChannelId: "",
+    pingRoleIds: [],
+    premiumPingRoleIds: [],
   },
 };

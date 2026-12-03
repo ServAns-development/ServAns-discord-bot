@@ -75,11 +75,13 @@ export function ChannelSelect({
   value: string;
   onChange: (value: string) => void;
   channels: ChannelOption[];
-  type: number;
+  /** Channel type, or a list of allowed types (for example text + announcement). */
+  type: number | number[];
   allowNone?: boolean;
   noneLabel?: string;
 }) {
-  const options = channels.filter((channel) => channel.type === type);
+  const allowed = Array.isArray(type) ? type : [type];
+  const options = channels.filter((channel) => allowed.includes(channel.type));
   const known = options.some((channel) => channel.id === value);
   return (
     <select className="select" value={value} onChange={(event) => onChange(event.target.value)}>
@@ -87,7 +89,7 @@ export function ChannelSelect({
       {!known && value && <option value={value}>Unknown channel · {value}</option>}
       {options.map((channel) => (
         <option key={channel.id} value={channel.id}>
-          {type === 4 ? `📁 ${channel.name}` : `# ${channel.name}`}
+          {channel.type === 4 ? `📁 ${channel.name}` : `# ${channel.name}`}
         </option>
       ))}
     </select>

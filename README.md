@@ -24,6 +24,7 @@ dashboard — no code changes, no restart.
 | Statistics | `/tickets/stats` for admins/CEOs: volume, response times, categories, most handled |
 | Container editor | `/editor` for admins/CEOs: panel channel, container blocks, image uploads, welcome |
 | Config manager | `/config` for admins/CEOs: categories, tags, roles, channels and ticket behaviour |
+| Changelog | `/changelog` for admins/CEOs: post regular or premium changelog containers and ping the matching role |
 | Access | Live Discord role checks; admins/CEOs everything, moderators handle tickets, members see their own |
 | Storage | MongoDB for configuration, tickets, messages, transcripts and uploaded images |
 
@@ -118,12 +119,12 @@ The role IDs you provided are already in `config.json`:
 
 | Role | ID | Access |
 | --- | --- | --- |
-| Administrator | `1577028444393447594` | Everything: tickets, statistics, container editor, config manager |
-| CEO | `1577005712947683358` | Everything: tickets, statistics, container editor, config manager |
+| Administrator | `1577028444393447594` | Everything: tickets, statistics, changelog, container editor, config manager |
+| CEO | `1577005712947683358` | Everything: tickets, statistics, changelog, container editor, config manager |
 | Discord Moderator | `1577027972211286036` | Tickets inbox; claims and closes tickets |
 | Ticket access | `1577027972211286036` (same by default) | Extra roles that may open `/tickets` |
 
-- `/editor`, `/config` and the statistics page are **admin + CEO only**.
+- `/editor`, `/config`, `/changelog` and the statistics page are **admin + CEO only**.
 - Staff (admins, CEOs, moderators and every role in `roles.ticketAccessRoleIds`) see every ticket.
 - Any other signed-in server member sees **My tickets**: only the conversations they opened, and
   can reply to them from the website.
@@ -217,6 +218,19 @@ tickets pick up newly added metadata like tags.
 Images are uploaded from the editor and stored in MongoDB, so they work on Vercel and stay available
 to Discord. The live preview mirrors Discord's Components V2 layout. Press **Save** (`Ctrl/Cmd + S`)
 to store the configuration in MongoDB.
+
+## Changelog
+
+`/changelog` posts release notes without touching the ticket panel:
+
+- Under **Destinations**, choose the **Changelogs** channel and its ping roles, plus the
+  **Premium changelogs** channel and its ping roles. Save once; both are stored in the configuration.
+- Pick **Changelogs** or **Premium**, choose the date, then add entries and label each one
+  **Added**, **Updated**, **Improved**, **Fixed** or **Removed**.
+- **Send** posts a single Components V2 container to the matching channel. The heading includes the
+  date and entries are grouped by kind. When the type has ping roles, they are mentioned inside the
+  container with mentions restricted to those roles.
+- Only admins and CEOs can open the page and send changelogs.
 
 ## Config manager
 
@@ -341,7 +355,7 @@ shared/panel.ts           Components V2 panel, welcome and ticket renderers
 shared/tickets.ts         Open, claim, close, web messages, transcripts, publish panel
 shared/stats.ts           Statistics and “most tickets handled”
 shared/transcript.ts      Styled HTML transcripts
-src/app/                  Dashboard routes (/tickets, /transcripts, /editor, /config, OAuth, APIs)
+src/app/                  Dashboard routes (/tickets, /transcripts, /changelog, /editor, /config, OAuth, APIs)
 src/components/editor/    Container, welcome, category and role editors
 config.json               Seed values, imported into MongoDB on first read
 .env                      Secrets (not committed)

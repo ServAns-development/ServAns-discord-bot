@@ -23,7 +23,11 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   }
   try {
     const config = await readConfig();
-    const updated = await claimTicket(ticket, { id: user.id, name: user.displayName }, config);
+    const updated = await claimTicket(
+      ticket,
+      { id: user.id, name: user.displayName, roles: user.roles },
+      config,
+    );
     return NextResponse.json({ ticket: updated });
   } catch (error) {
     if (error instanceof TicketError) {

@@ -13,7 +13,7 @@ import {
   type TextChannel,
 } from "discord.js";
 import { readConfig, writeConfig } from "../shared/config";
-import { accessForRoles } from "../shared/access";
+import { accessForRoles, canStaffReply } from "../shared/access";
 import { botToken } from "../shared/discord";
 import {
   renderNotice,
@@ -163,7 +163,7 @@ async function handleClaim(interaction: any, ticketId: string): Promise<void> {
   try {
     const updated = await claimTicket(
       ticket,
-      { id: interaction.user.id, name: displayName(interaction) },
+      { id: interaction.user.id, name: displayName(interaction), roles: rolesOf(interaction) },
       config,
     );
     await ephemeralNotice(
@@ -194,6 +194,19 @@ async function handleClosePrompt(interaction: any, ticketId: string): Promise<vo
       interaction,
       "No permission",
       "You do not have permission to close this ticket.",
+      "#ed4245",
+    );
+    return;
+  }
+  if (
+    access.canUseTickets &&
+    !isOpener &&
+    !canStaffReply(ticket, interaction.user.id, rolesOf(interaction), config)
+  ) {
+    await ephemeralNotice(
+      interaction,
+      "Ticket claimed",
+      `This ticket is claimed by ${ticket.claimedByName ?? "another staff member"}. Only they (or a higher-ranked staff member) can act on it.`,
       "#ed4245",
     );
     return;
@@ -248,6 +261,21 @@ async function handleCloseConfirm(interaction: any, ticketId: string): Promise<v
     await interaction.editReply({
       flags: MessageFlags.IsComponentsV2,
       components: renderNotice("No permission", "You cannot close this ticket.", "#ed4245") as never,
+    });
+    return;
+  }
+  if (
+    access.canUseTickets &&
+    !isOpener &&
+    !canStaffReply(ticket, interaction.user.id, rolesOf(interaction), config)
+  ) {
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: renderNotice(
+        "Ticket claimed",
+        `This ticket is claimed by ${ticket.claimedByName ?? "another staff member"}. Only they (or a higher-ranked staff member) can act on it.`,
+        "#ed4245",
+      ) as never,
     });
     return;
   }
@@ -531,6 +559,25 @@ async function main(): Promise<void> {
         (entry) => entry.channelId === message.channelId && entry.status === "open",
       );
       if (!ticket) {
+        return;
+      }
+      if (message.author.id !== ticket.userId) {
+        // Staff reply from the dashboard. Remove anything they type in the
+        // thread so the ticket stays a single, website-driven conversation.
+        await message.delete().catch((error) => {
+          console.error("[bot] Could not delete a staff ticket message:", error);
+        });
+        const notice =
+          "Please reply to tickets from the dashboard website. Staff messages in ticket threads are not accepted.";
+        const dm = await message.author.send(notice).catch(() => null);
+        if (!dm) {
+          const sent = await message.channel
+            .send(`<@${message.author.id}> ${notice}`)
+            .catch(() => null);
+          if (sent) {
+            setTimeout(() => void sent.delete().catch(() => undefined), 6_000);
+          }
+        }
         return;
       }
       const content = message.content?.trim() ?? "";

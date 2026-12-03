@@ -4,6 +4,7 @@ import type {
   TicketMessage,
   TicketRecord,
 } from "./types";
+import { staffRank } from "./access";
 import { getStore, newTicketId } from "./store";
 import {
   addThreadMember,
@@ -12,7 +13,6 @@ import {
   DiscordApiError,
   editChannelMessage,
   getChannelMessages,
-  listGuildMembers,
   sendChannelMessage,
   sendTranscriptFile,
 } from "./discord";
@@ -26,6 +26,8 @@ import { buildTranscriptHtml } from "./transcript";
 export type Actor = {
   id: string;
   name: string;
+  /** Discord role ids, used to compute the staff rank when claiming. */
+  roles?: string[];
 };
 
 export type CreateTicketInput = {
@@ -70,10 +72,9 @@ export function ticketWebsiteUrl(ticketId: string): string | null {
 }
 
 /**
- * Tickets live in private threads. The person who opened the ticket is not
- * added to the thread: they talk to the team from the website, and the bot
- * relays messages between the two sides. Staff are added separately because a
- * private thread is only visible to its members.
+ * Tickets live in private threads. The person who opened the ticket chats in
+ * the thread; the staff member who claims it is added once they take it so no
+ * other staff can read or post there. Everyone else replies from the website.
  */
 async function createPrivateThread(
   parentId: string,
@@ -103,25 +104,46 @@ async function createPrivateThread(
   }
 }
 
-async function addStaffToThread(
-  guildId: string,
-  threadId: string,
-  roleIds: Set<string>,
+async function addMemberToThread(threadId: string, userId: string): Promise<void> {
+  try {
+    await addThreadMember(threadId, userId);
+  } catch (error) {
+    console.error(`[tickets] Could not add ${userId} to the ticket thread:`, error);
+  }
+}
+
+/**
+ * Pings the configured notification channel (falling back to the transcript
+ * channel) so staff know a ticket was opened. The private thread itself is not
+ * pinged because staff are not members until one of them claims the ticket.
+ */
+async function notifyNewTicket(
+  config: BotConfig,
+  ticket: TicketRecord,
+  category: TicketCategory,
 ): Promise<void> {
-  if (roleIds.size === 0) {
+  const channelId = config.tickets.notifyChannelId || config.tickets.transcriptChannelId;
+  const roleIds = Array.from(new Set(category.pingRoleIds.filter(Boolean)));
+  if (!channelId) {
+    console.warn("[tickets] No notification or transcript channel configured; new-ticket ping skipped.");
     return;
   }
-  try {
-    const members = await listGuildMembers(guildId, 2000);
-    const targets = members.filter((member) => member.roles.some((roleId) => roleIds.has(roleId)));
-    for (const member of targets) {
-      await addThreadMember(threadId, member.user.id).catch((error) => {
-        console.error(`[tickets] Could not add ${member.user.id} to the ticket thread:`, error);
-      });
-    }
-  } catch (error) {
-    console.error("[tickets] Could not load guild members to add ticket staff:", error);
+  const number = String(ticket.number).padStart(4, "0");
+  const websiteUrl = ticketWebsiteUrl(ticket.id);
+  const lines = [
+    `📨 **New ticket #${number}** · ${category.label}`,
+    `Opened by <@${ticket.userId}>`,
+  ];
+  if (websiteUrl) {
+    lines.push(`[Open it in the dashboard](${websiteUrl})`);
   }
+  if (roleIds.length > 0) {
+    lines.push(roleIds.map((roleId) => `<@&${roleId}>`).join(" "));
+  }
+  await sendChannelMessage(channelId, {
+    content: lines.join("\n").slice(0, 2000),
+    allowed_mentions: { parse: [], roles: roleIds, users: [ticket.userId] },
+  }).catch((error) => console.error("[tickets] Could not send the new-ticket notification:", error));
 }
 
 export async function createTicket(input: CreateTicketInput): Promise<TicketRecord> {
@@ -178,6 +200,7 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketReco
     userAvatar: user.avatar,
     claimedBy: null,
     claimedByName: null,
+    claimedByRank: null,
     status: "open",
     createdAt: now,
     firstResponseAt: null,
@@ -191,43 +214,26 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketReco
 
   await store.insertTicket(record);
 
-  // Private threads are only visible to their members, so add every staff
-  // role that may handle this ticket before pinging them.
+  // The opener chats in the thread, so they must be a member of the private
+  // thread. Staff are deliberately not added: only the claimer gets access.
   if (isPrivate) {
-    const staffRoleIds = new Set<string>([
-      ...config.roles.adminRoleIds,
-      ...config.roles.ceoRoleIds,
-      ...config.roles.moderatorRoleIds,
-      ...config.roles.ticketAccessRoleIds,
-      ...category.staffRoleIds,
-      ...category.pingRoleIds,
-    ]);
-    await addStaffToThread(guildId, threadId, staffRoleIds);
+    await addMemberToThread(threadId, user.id);
   }
-
-  const allowedRoles = Array.from(new Set(category.pingRoleIds.filter(Boolean)));
-  const pingLine =
-    allowedRoles.length > 0
-      ? `\n\n${allowedRoles.map((roleId) => `<@&${roleId}>`).join(" ")}`
-      : "";
 
   const message = await sendChannelMessage(threadId, {
     flags: MESSAGE_FLAG_COMPONENTS_V2,
     components: renderTicketComponents(config, record, {
       websiteUrl: ticketWebsiteUrl(record.id),
     }),
-    allowed_mentions: { parse: [], roles: allowedRoles, users: [user.id] },
+    allowed_mentions: { parse: [], users: [user.id] },
   }).catch((error) => {
     console.error("[tickets] Could not send the ticket welcome message:", error);
     return null;
   });
 
-  if (pingLine) {
-    await sendChannelMessage(threadId, {
-      content: pingLine.trim(),
-      allowed_mentions: { parse: [], roles: allowedRoles },
-    }).catch((error) => console.error("[tickets] Could not ping ticket roles:", error));
-  }
+  // Staff cannot see the private thread yet, so notify them somewhere they
+  // can: the configured notification channel (or the transcript channel).
+  await notifyNewTicket(config, record, category);
 
   if (message) {
     const updated = await store.updateTicket(id, { messageId: message.id });
@@ -311,16 +317,26 @@ export async function claimTicket(
   if (ticket.claimedBy === actor.id) {
     throw new TicketError("claimed", "You already claimed this ticket.");
   }
+  if (ticket.claimedBy) {
+    throw new TicketError(
+      "claimed",
+      `This ticket is already claimed by ${ticket.claimedByName ?? "another staff member"}.`,
+    );
+  }
   const store = getStore();
   const patch: Partial<TicketRecord> = {
     claimedBy: actor.id,
     claimedByName: actor.name,
+    claimedByRank: staffRank(actor.roles ?? [], config),
     firstResponseAt: ticket.firstResponseAt ?? Date.now(),
   };
   const updated = await store.updateTicket(ticket.id, patch);
   if (!updated) {
     throw new TicketError("missing", "Ticket not found.");
   }
+  // Only the claimer is added to the private thread; other staff reply from
+  // the dashboard instead.
+  await addMemberToThread(ticket.channelId, actor.id);
   await refreshTicketMessage(config, updated).catch(() => undefined);
   return updated;
 }

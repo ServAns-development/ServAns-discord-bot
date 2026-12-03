@@ -59,6 +59,11 @@ export type TicketsConfig = {
   panelChannelId: string;
   /** Channel that receives HTML transcripts when tickets close. */
   transcriptChannelId: string;
+  /**
+   * Channel that is pinged when a new ticket opens. Falls back to the
+   * transcript channel when empty.
+   */
+  notifyChannelId: string;
   /** Parent text channel where private ticket threads are created. */
   threadChannelId: string;
   /** Supports {number}, {username} and {category}. */
@@ -93,6 +98,12 @@ export type TicketRecord = {
   userAvatar: string | null;
   claimedBy: string | null;
   claimedByName: string | null;
+  /**
+   * Staff rank of the claimer at claim time. Higher-ranked staff may still
+   * reply to a claimed ticket; legacy tickets without this value are treated
+   * as claimer-only.
+   */
+  claimedByRank: number | null;
   status: TicketStatus;
   createdAt: number;
   firstResponseAt: number | null;
@@ -184,6 +195,7 @@ export const DEFAULT_CONFIG: BotConfig = {
   tickets: {
     panelChannelId: "",
     transcriptChannelId: "",
+    notifyChannelId: "",
     threadChannelId: "",
     nameTemplate: "{category}-{username}-{number}",
     maxOpenPerUser: 3,

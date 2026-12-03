@@ -291,6 +291,23 @@ export function EditorWorkspace({
                 />
               </Field>
               <Field
+                label="New-ticket notifications"
+                hint="New tickets ping the category roles here. Falls back to the transcript channel."
+              >
+                <ChannelSelect
+                  value={config.tickets.notifyChannelId}
+                  onChange={(value) =>
+                    setConfig({
+                      ...config,
+                      tickets: { ...config.tickets, notifyChannelId: value },
+                    })
+                  }
+                  channels={channels}
+                  type={0}
+                  noneLabel="Use the transcript channel"
+                />
+              </Field>
+              <Field
                 label="Default thread channel"
                 hint="Fallback parent channel for private ticket threads."
               >

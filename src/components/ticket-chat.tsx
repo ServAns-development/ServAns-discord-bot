@@ -30,11 +30,13 @@ export function TicketChat({
   messages,
   canPost,
   closed,
+  lockedReason = null,
 }: {
   ticketId: string;
   messages: TicketMessage[];
   canPost: boolean;
   closed: boolean;
+  lockedReason?: string | null;
 }) {
   const router = useRouter();
   const [content, setContent] = useState("");
@@ -84,7 +86,8 @@ export function TicketChat({
         <div>
           <p className="text-xs font-medium text-white">Website conversation</p>
           <p className="mt-0.5 text-[11px] text-ink-500">
-            Messages are relayed to the private Discord thread. Staff replies in Discord appear here.
+            The ticket opener chats in the private Discord thread. Staff replies here are relayed
+            to that thread.
           </p>
         </div>
         <button
@@ -195,7 +198,10 @@ export function TicketChat({
         </div>
       ) : (
         <p className="border-t border-white/[0.07] px-4 py-3 text-[11px] text-ink-500">
-          This ticket is closed. The conversation is read-only.
+          {lockedReason ??
+            (closed
+              ? "This ticket is closed. The conversation is read-only."
+              : "You cannot reply to this ticket.")}
         </p>
       )}
     </div>

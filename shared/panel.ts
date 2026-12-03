@@ -255,7 +255,9 @@ export function renderTicketComponents(
     `**Opened** <t:${Math.floor(ticket.createdAt / 1000)}:R> · **Status** ${status}`,
   ];
   if (options.websiteUrl) {
-    lines.push(`**Conversation** [continue on the website](${options.websiteUrl})`);
+    lines.push(
+      `**Conversation** Reply here in the thread — staff answer from the [website](${options.websiteUrl}).`,
+    );
   }
 
   const inner: Record<string, unknown>[] = [
@@ -271,22 +273,19 @@ export function renderTicketComponents(
   ];
 
   if (!options.closed) {
-    const row: Record<string, unknown>[] = [];
-    if (!claimedByName) {
-      row.push({
-        type: COMPONENT.BUTTON,
-        style: 3,
-        label: "Claim ticket",
-        custom_id: `ticket_claim:${ticket.id}`.slice(0, 100),
-      });
-    }
-    row.push({
-      type: COMPONENT.BUTTON,
-      style: 4,
-      label: "Close ticket",
-      custom_id: `ticket_close:${ticket.id}`.slice(0, 100),
+    // Claiming happens from the dashboard; staff are not thread members until
+    // they claim, so a claim button in the thread would be unusable.
+    inner.push({
+      type: COMPONENT.ACTION_ROW,
+      components: [
+        {
+          type: COMPONENT.BUTTON,
+          style: 4,
+          label: "Close ticket",
+          custom_id: `ticket_close:${ticket.id}`.slice(0, 100),
+        },
+      ],
     });
-    inner.push({ type: COMPONENT.ACTION_ROW, components: row });
   }
 
   return [

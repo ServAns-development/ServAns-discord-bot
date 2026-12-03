@@ -29,8 +29,8 @@ export default async function TicketsPage() {
           title={staff ? "Tickets" : "My tickets"}
           description={
             staff
-              ? "Every support ticket. Claim a ticket to let the team know you are on it, then reply here or in the private thread."
-              : "Your support conversations. Open a ticket from the Discord panel, then chat with the team right here."
+              ? "Every support ticket. Claim a ticket to take ownership, then reply from this dashboard — the person who opened it chats in the private Discord thread."
+              : "Your support conversations. Open a ticket from the Discord panel, then chat with the team in the private thread or right here."
           }
           actions={
             <>

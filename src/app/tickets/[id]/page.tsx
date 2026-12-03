@@ -11,6 +11,7 @@ import {
   User,
   UserCheck,
 } from "lucide-react";
+import { canStaffReply } from "@shared/access";
 import { readConfig } from "@shared/config";
 import { getStore } from "@shared/store";
 import { formatDuration } from "@shared/stats";
@@ -60,9 +61,22 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const config = await readConfig();
   const transcript = ticket.hasTranscript ? await store.getTranscript(ticket.id) : null;
   const messages = await store.listMessages(ticket.id);
+
+  const canStaffAct = staff && canStaffReply(ticket, user.id, user.roles, config);
+  const canPost = owner || canStaffAct;
+  const canClose = (owner && config.tickets.allowUserClose) || canStaffAct;
+  // Only the person who opened the ticket and the staff member who claimed it
+  // are members of the private Discord thread.
+  const canUseThread = owner || ticket.claimedBy === user.id;
   const threadUrl =
-    ticket.status === "open" && config.guildId && staff
+    ticket.status === "open" && config.guildId && canUseThread
       ? `https://discord.com/channels/${config.guildId}/${ticket.channelId}`
+      : null;
+  const lockedReason =
+    ticket.status === "open" && !canPost
+      ? ticket.claimedBy
+        ? `This ticket is claimed by ${ticket.claimedByName ?? "another staff member"}. Only they (or a higher-ranked staff member) can reply.`
+        : "You cannot reply to this ticket."
       : null;
 
   return (
@@ -96,7 +110,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 claimedBy={ticket.claimedBy}
                 currentUserId={user.id}
                 canClaim={staff}
-                canClose={staff || config.tickets.allowUserClose}
+                canClose={canClose}
               />
             )}
           </div>
@@ -108,8 +122,9 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
               <TicketChat
                 ticketId={ticket.id}
                 messages={messages}
-                canPost={staff || owner}
+                canPost={canPost}
                 closed={false}
+                lockedReason={lockedReason}
               />
             ) : transcript ? (
               <div className="card overflow-hidden">

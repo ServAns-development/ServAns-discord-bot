@@ -139,13 +139,18 @@ Change the four role lists under **Roles & access** in the editor or in `config.
 ## Tickets
 
 - Users pick a category from the panel **dropdown**. The bot checks their open-ticket limit and
-  creates a **private thread** in the configured thread channel.
-- The ticket opener is not added to the Discord thread. They continue the conversation on the
-  website at `/tickets`; the bot relays each website message into the thread.
-- Staff reply on the website or directly inside the thread. Thread replies are mirrored back to the
-  website conversation and the transcript.
-- Staff press **Claim ticket** or run `/claim` inside the thread. The claim is stored and shown on
-  the ticket message and dashboard.
+  creates a **private thread** in the configured thread channel. The opener is added to that thread.
+- The **opener chats in the Discord thread**. Their messages are mirrored to the website and the
+  transcript.
+- **Staff reply from the website only.** Messages staff type in a ticket thread are removed and they
+  are told to use the dashboard. Their website replies are relayed into the thread.
+- When a ticket opens, the bot pings the category roles in **New-ticket notifications** (or the
+  transcript channel when that field is empty).
+- Staff **claim** a ticket from the dashboard (or `/claim`). Only the claimer is added to the private
+  thread, so other staff cannot read it in Discord — they use the dashboard instead.
+- The first staff website reply also claims an unclaimed ticket. After that, only the claimer may
+  reply or close it; staff with a **strictly higher rank** (moderator < CEO < administrator) can step
+  in.
 - **Close ticket** / `/close` asks for confirmation. The bot saves an HTML transcript from the
   website conversation, uploads it to the transcript channel (if configured) and deletes the thread.
 - `maxOpenPerUser` limits how many open tickets one user can have.
@@ -186,9 +191,12 @@ dashboard or download the HTML. The opener can also download their own ticket tr
   - **Ticket dropdown** — choose which categories appear, or leave empty to include all.
 - **Welcome** — enable the join message, choose its channel, accent and blocks.
 - **Categories** — label, slug, emoji, thread channel, ping roles, extra staff roles and welcome text.
-- **General** — guild ID, transcript channel, default thread channel, channel name template,
-  open-ticket limit, user-close setting.
+- **General** — guild ID, transcript channel, new-ticket notification channel, default thread
+  channel, channel name template, open-ticket limit, user-close setting.
 - **Roles & access** — the four role lists.
+
+The Container tab also has **Send a one-off copy**, which posts the current container to any text
+channel without changing the saved panel. This is handy for announcements and custom posts.
 
 Images are uploaded from the editor and stored in MongoDB, so they work on Vercel and stay available
 to Discord. The live preview mirrors Discord's Components V2 layout. Press **Save** (`Ctrl/Cmd + S`)

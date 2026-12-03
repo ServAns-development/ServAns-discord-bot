@@ -206,6 +206,9 @@ export function normalizeConfig(input: unknown): BotConfig {
       transcriptChannelId: /^\d{5,25}$/.test(text(rawTickets.transcriptChannelId).trim())
         ? text(rawTickets.transcriptChannelId).trim()
         : "",
+      notifyChannelId: /^\d{5,25}$/.test(text(rawTickets.notifyChannelId).trim())
+        ? text(rawTickets.notifyChannelId).trim()
+        : "",
       threadChannelId: /^\d{5,25}$/.test(text(rawTickets.threadChannelId).trim())
         ? text(rawTickets.threadChannelId).trim()
         : "",

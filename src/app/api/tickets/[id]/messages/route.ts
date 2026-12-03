@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { canStaffReply } from "@shared/access";
 import { readConfig } from "@shared/config";
 import { getStore } from "@shared/store";
-import { postWebMessage, TicketError } from "@shared/tickets";
+import { claimTicket, postWebMessage, TicketError } from "@shared/tickets";
 import { apiUser, jsonError, readJson } from "@/lib/api";
 
 export const runtime = "nodejs";
@@ -14,7 +15,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
   const { id } = await context.params;
   const store = getStore();
-  const ticket = await store.getTicket(id);
+  let ticket = await store.getTicket(id);
   if (!ticket) {
     return jsonError("Ticket not found", 404);
   }
@@ -31,8 +32,37 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return jsonError("Write a message before sending.");
   }
 
+  const config = await readConfig();
+
+  // Staff replies are only allowed from the website. The first reply on an
+  // unclaimed ticket claims it; after that only the claimer (or a higher-ranked
+  // staff member) may reply.
+  if (ticket.userId !== user.id) {
+    if (!ticket.claimedBy) {
+      try {
+        ticket = await claimTicket(
+          ticket,
+          { id: user.id, name: user.displayName, roles: user.roles },
+          config,
+        );
+      } catch (error) {
+        if (error instanceof TicketError) {
+          return jsonError(error.message, 400);
+        }
+        throw error;
+      }
+    } else if (
+      ticket.claimedBy !== user.id &&
+      !canStaffReply(ticket, user.id, user.roles, config)
+    ) {
+      return jsonError(
+        `This ticket is claimed by ${ticket.claimedByName ?? "another staff member"}. Only they (or a higher-ranked staff member) can reply.`,
+        403,
+      );
+    }
+  }
+
   try {
-    const config = await readConfig();
     const message = await postWebMessage({
       config,
       ticket,

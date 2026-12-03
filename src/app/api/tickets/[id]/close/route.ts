@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { canStaffReply } from "@shared/access";
 import { readConfig } from "@shared/config";
 import { getStore } from "@shared/store";
 import { closeTicket, TicketError } from "@shared/tickets";
@@ -22,6 +23,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const isOwner = ticket.userId === user.id;
   if (!user.access.canUseTickets && !(isOwner && config.tickets.allowUserClose)) {
     return jsonError("You do not have permission to close this ticket", 403);
+  }
+  if (
+    user.access.canUseTickets &&
+    !isOwner &&
+    !canStaffReply(ticket, user.id, user.roles, config)
+  ) {
+    return jsonError(
+      `This ticket is claimed by ${ticket.claimedByName ?? "another staff member"}. Only they (or a higher-ranked staff member) can close it.`,
+      403,
+    );
   }
   const body = await readJson(request);
   const reason = typeof body?.reason === "string" ? body.reason.slice(0, 300) : null;

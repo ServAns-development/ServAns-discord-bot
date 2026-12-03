@@ -1,4 +1,4 @@
-import type { BotConfig } from "./types";
+import type { BotConfig, TicketRecord } from "./types";
 
 export type Access = {
   /** Administrator or CEO: everything, including the container editor and stats. */
@@ -47,6 +47,50 @@ export function accessForRoles(roles: string[], config: BotConfig): Access {
     isModerator,
     label,
   };
+}
+
+/**
+ * A simple staff hierarchy used to decide who may step into a claimed ticket.
+ * Administrators sit above CEOs, who sit above moderators and ticket staff.
+ */
+export function staffRank(roles: string[], config: BotConfig): number {
+  if (intersect(roles, config.roles.adminRoleIds)) {
+    return 4;
+  }
+  if (intersect(roles, config.roles.ceoRoleIds)) {
+    return 3;
+  }
+  if (intersect(roles, config.roles.moderatorRoleIds)) {
+    return 2;
+  }
+  if (intersect(roles, config.roles.ticketAccessRoleIds)) {
+    return 1;
+  }
+  return 0;
+}
+
+/**
+ * Whether a staff member may reply to (or close) a ticket. Unclaimed tickets
+ * are open to any staff member; once claimed, only the claimer and staff with
+ * a strictly higher rank may act. Legacy tickets with no stored claimer rank
+ * stay claimer-only.
+ */
+export function canStaffReply(
+  ticket: Pick<TicketRecord, "claimedBy" | "claimedByRank">,
+  actorId: string,
+  roles: string[],
+  config: BotConfig,
+): boolean {
+  if (!ticket.claimedBy) {
+    return true;
+  }
+  if (ticket.claimedBy === actorId) {
+    return true;
+  }
+  if (ticket.claimedByRank == null) {
+    return false;
+  }
+  return staffRank(roles, config) > ticket.claimedByRank;
 }
 
 /** Every role that can see and handle any ticket. */

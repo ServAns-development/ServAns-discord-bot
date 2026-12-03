@@ -1,13 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
   Image as ImageIcon,
+  Loader2,
   Minus,
   Plus,
   Rows3,
+  Send,
   Trash2,
   Type,
 } from "lucide-react";
@@ -155,7 +158,7 @@ function PanelPreview({ config }: { config: BotConfig }) {
         </div>
       </div>
       <p className="mt-2 px-1 text-[10px] text-[#949ba4]">
-        The dropdown opens a private thread. Visitors continue the conversation on the website.
+        The dropdown opens a private thread. The opener chats there; staff answer from the website.
       </p>
     </div>
   );
@@ -170,6 +173,35 @@ export function PanelEditor({
   onChange: (config: BotConfig) => void;
   channels: ChannelOption[];
 }) {
+  const [sendChannelId, setSendChannelId] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendNotice, setSendNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+
+  async function sendContainer() {
+    if (!sendChannelId || sending) {
+      return;
+    }
+    setSending(true);
+    setSendNotice(null);
+    try {
+      const response = await fetch("/api/panel/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config, channelId: sendChannelId }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setSendNotice({ tone: "error", text: data.error ?? "Could not send the container." });
+        return;
+      }
+      setSendNotice({ tone: "ok", text: "Container sent to the selected channel." });
+    } catch {
+      setSendNotice({ tone: "error", text: "Could not reach the dashboard. Try again." });
+    } finally {
+      setSending(false);
+    }
+  }
+
   function setBlocks(blocks: PanelBlock[]) {
     onChange({ ...config, panel: { ...config.panel, blocks } });
   }
@@ -240,6 +272,43 @@ export function PanelEditor({
               noneLabel="Choose a channel"
             />
           </Field>
+        </div>
+
+        <div className="card p-4">
+          <p className="text-sm font-medium text-white">Send a one-off copy</p>
+          <p className="mt-1 text-xs leading-5 text-ink-500">
+            Send the container above to any text channel without changing the saved panel. Useful
+            for announcements and custom posts.
+          </p>
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <Field label="Channel" className="min-w-[220px] flex-1">
+              <ChannelSelect
+                value={sendChannelId}
+                onChange={setSendChannelId}
+                channels={channels}
+                type={0}
+                noneLabel="Choose a channel"
+              />
+            </Field>
+            <button
+              type="button"
+              onClick={() => void sendContainer()}
+              disabled={!sendChannelId || sending}
+              className="btn-secondary h-10 px-3 text-xs"
+            >
+              {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              Send
+            </button>
+          </div>
+          {sendNotice && (
+            <p
+              className={`mt-2 text-[11px] ${
+                sendNotice.tone === "ok" ? "text-emerald-300" : "text-red-300"
+              }`}
+            >
+              {sendNotice.text}
+            </p>
+          )}
         </div>
 
         <div className="card p-4">

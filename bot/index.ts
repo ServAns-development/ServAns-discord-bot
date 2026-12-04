@@ -26,8 +26,11 @@ import {
   publishPanel,
   recordTicketEvent,
   recordTicketMessage,
+  setTicketAwaitingUser,
   ticketWebsiteUrl,
   TicketError,
+  transferTicket,
+  unclaimTicket,
 } from "../shared/tickets";
 import { getStore, newTicketId, storeKindLabel } from "../shared/store";
 import { mongoDbName } from "../shared/mongo";
@@ -91,6 +94,68 @@ async function deferEphemeral(interaction: any): Promise<void> {
 
 function findCategory(config: BotConfig, id: string): TicketCategory | null {
   return config.tickets.categories.find((category) => category.id === id) ?? null;
+}
+
+/** Builds a single Components V2 container used by the information commands. */
+function infoContainer(title: string, body: string, color = 0x3291ff): never {
+  return [
+    {
+      type: 17,
+      accent_color: color,
+      components: [
+        { type: 10, content: `### ${title}`.slice(0, 4000) },
+        { type: 10, content: body.slice(0, 4000) },
+      ],
+    },
+  ] as never;
+}
+
+function dashboardUrl(path = "/tickets"): string {
+  const base = process.env.APP_URL?.trim().replace(/\/+$/, "");
+  return base ? `${base}${path}` : path;
+}
+
+function humanDuration(ms: number): string {
+  const seconds = Math.floor(ms / 1000);
+  const days = Math.floor(seconds / 86_400);
+  const hours = Math.floor((seconds % 86_400) / 3_600);
+  const minutes = Math.floor((seconds % 3_600) / 60);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${seconds % 60}s`;
+  return `${seconds}s`;
+}
+
+function timestamp(value: number | null | undefined): string {
+  if (!value) return "Unknown";
+  return `<t:${Math.floor(value / 1000)}:F>`;
+}
+
+/**
+ * Resolves the member picked in an option (or the caller when omitted) to a
+ * full GuildMember so role and join data are available.
+ */
+async function resolveMember(
+  interaction: ChatInputCommandInteraction,
+  optionName: string,
+): Promise<GuildMember | null> {
+  const guild = interaction.guild;
+  if (!guild) {
+    return null;
+  }
+  const user = interaction.options.getUser(optionName) ?? interaction.user;
+  if (user.id === interaction.user.id) {
+    return interaction.member as GuildMember | null;
+  }
+  const cached = guild.members.cache.get(user.id);
+  if (cached) {
+    return cached;
+  }
+  try {
+    return await guild.members.fetch(user.id);
+  } catch {
+    return null;
+  }
 }
 
 async function handleOpenTicket(interaction: any, categoryId: string): Promise<void> {
@@ -496,6 +561,292 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
     return;
   }
 
+  if (interaction.commandName === "help") {
+    const lines = [
+      "**Tickets**",
+      "`/panel` — publish the ticket panel (CEO / admin)",
+      "`/claim` · `/unclaim` — claim or release the ticket in this thread",
+      "`/close` — close the ticket in this thread",
+      "`/transfer` — hand the ticket to another staff member",
+      "`/awaiting` — toggle awaiting the user",
+      "`/ticket` — show details for the ticket in this thread",
+      "`/tickets` — link to the web dashboard",
+      "`/stats` — ticket statistics (CEO / admin)",
+      "",
+      "**Utility**",
+      "`/ping` — latency and uptime",
+      "`/userinfo` — member details",
+      "`/serverinfo` — server details",
+      "`/avatar` — show a member avatar",
+      "`/roll` — roll a die",
+      "`/coinflip` — flip a coin",
+    ];
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: infoContainer("ServAns commands", lines.join("\n")),
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+
+  if (interaction.commandName === "ping") {
+    const latency = Math.max(0, Math.round(interaction.client.ws.ping));
+    const uptime = interaction.client.uptime ?? 0;
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: infoContainer(
+        "Pong!",
+        [
+          `**Gateway latency** ${latency}ms`,
+          `**Uptime** ${humanDuration(uptime)}`,
+        ].join("\n"),
+      ),
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+
+  if (interaction.commandName === "userinfo") {
+    const member = await resolveMember(interaction, "member");
+    if (!member) {
+      await ephemeralNotice(interaction, "Member not found", "Could not load that member.", "#ed4245");
+      return;
+    }
+    const roles = member.roles.cache
+      .filter((role) => role.id !== member.guild.id)
+      .sort((a, b) => b.position - a.position);
+    const roleLine =
+      roles.size === 0
+        ? "None"
+        : roles
+            .first(10)
+            .map((role) => `<@&${role.id}>`)
+            .join(" ") + (roles.size > 10 ? ` +${roles.size - 10} more` : "");
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: infoContainer(
+        `Member · ${member.displayName}`,
+        [
+          `**Username** ${member.user.username}`,
+          `**ID** \`${member.user.id}\``,
+          `**Account created** ${timestamp(member.user.createdTimestamp)}`,
+          `**Joined server** ${timestamp(member.joinedTimestamp)}`,
+          `**Top role** ${member.roles.highest ? `<@&${member.roles.highest.id}>` : "None"}`,
+          `**Roles (${roles.size})** ${roleLine}`,
+          member.user.bot ? "**Bot account** yes" : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      ),
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+
+  if (interaction.commandName === "serverinfo") {
+    const guild = interaction.guild;
+    if (!guild) {
+      await ephemeralNotice(interaction, "Not in a server", "This command only works in a server.", "#ed4245");
+      return;
+    }
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: infoContainer(
+        guild.name,
+        [
+          `**ID** \`${guild.id}\``,
+          `**Owner** <@${guild.ownerId}>`,
+          `**Created** ${timestamp(guild.createdTimestamp)}`,
+          `**Members** ${guild.memberCount}`,
+          `**Channels** ${guild.channels.cache.size}`,
+          `**Roles** ${guild.roles.cache.size}`,
+          `**Boost tier** ${guild.premiumTier}`,
+        ].join("\n"),
+      ),
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+
+  if (interaction.commandName === "avatar") {
+    const member = await resolveMember(interaction, "member");
+    const user = member?.user ?? interaction.user;
+    const url = user.displayAvatarURL({ size: 512, extension: "png" });
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: [
+        {
+          type: 17,
+          accent_color: 0x3291ff,
+          components: [
+            { type: 10, content: `### ${user.username}'s avatar` },
+            { type: 12, items: [{ media: { url } }] },
+          ],
+        },
+      ] as never,
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+
+  if (interaction.commandName === "roll") {
+    const sides = interaction.options.getInteger("sides") ?? 100;
+    const result = Math.floor(Math.random() * sides) + 1;
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: infoContainer(
+        "Dice rolled",
+        `<@${interaction.user.id}> rolled **${result}** (1–${sides}).`,
+      ),
+      allowedMentions: { parse: [], users: [interaction.user.id] },
+    });
+    return;
+  }
+
+  if (interaction.commandName === "coinflip") {
+    const result = Math.random() < 0.5 ? "Heads" : "Tails";
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: infoContainer("Coin flipped", `<@${interaction.user.id}> got **${result}**!`),
+      allowedMentions: { parse: [], users: [interaction.user.id] },
+    });
+    return;
+  }
+
+  if (interaction.commandName === "tickets") {
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: infoContainer(
+        "Ticket dashboard",
+        `Open and follow tickets on the website:\n${dashboardUrl()}`,
+      ),
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+
+  if (
+    interaction.commandName === "ticket" ||
+    interaction.commandName === "unclaim" ||
+    interaction.commandName === "transfer" ||
+    interaction.commandName === "awaiting"
+  ) {
+    if (!interaction.channelId) {
+      await ephemeralNotice(interaction, "Not a ticket", "This command only works inside a ticket thread.", "#ed4245");
+      return;
+    }
+    const ticket = await currentTicket(interaction.channelId);
+    if (!ticket) {
+      await ephemeralNotice(interaction, "Not a ticket", "This command only works inside a ticket thread.", "#ed4245");
+      return;
+    }
+    if (!access.canUseTickets) {
+      await ephemeralNotice(interaction, "No permission", "You do not have a role that can handle tickets.", "#ed4245");
+      return;
+    }
+    const actor = {
+      id: interaction.user.id,
+      name: displayName(interaction),
+      roles: rolesOf(interaction),
+    };
+    try {
+      if (interaction.commandName === "ticket") {
+        const link = ticketWebsiteUrl(ticket.id);
+        const tags =
+          ticket.tags && ticket.tags.length > 0
+            ? ticket.tags
+                .map((id) => config.tickets.tags.find((tag) => tag.id === id)?.label ?? id)
+                .join(", ")
+            : "None";
+        await interaction.editReply({
+          flags: MessageFlags.IsComponentsV2,
+          components: infoContainer(
+            `Ticket #${String(ticket.number).padStart(4, "0")}`,
+            [
+              `**Category** ${ticket.categoryLabel}`,
+              `**Status** ${ticket.status === "open" ? "Open" : "Closed"}${
+                ticket.status === "open" && ticket.awaitingUser ? " · awaiting user" : ""
+              }`,
+              `**Opened by** <@${ticket.userId}>`,
+              `**Claimed by** ${ticket.claimedBy ? `<@${ticket.claimedBy}>` : "Unclaimed"}`,
+              `**Tags** ${tags}`,
+              `**Opened** ${timestamp(ticket.createdAt)}`,
+              link ? `**Dashboard** ${link}` : "",
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          ),
+          allowedMentions: { parse: [] },
+        });
+        return;
+      }
+
+      if (interaction.commandName === "unclaim") {
+        await unclaimTicket(ticket, actor, config);
+        await ephemeralNotice(
+          interaction,
+          "Claim released",
+          `Ticket **#${String(ticket.number).padStart(4, "0")}** is unclaimed again.`,
+          "#3ba55d",
+        );
+        return;
+      }
+
+      if (interaction.commandName === "awaiting") {
+        const requested = interaction.options.getBoolean("awaiting");
+        const next = requested ?? !ticket.awaitingUser;
+        await setTicketAwaitingUser(ticket, actor, config, next);
+        await ephemeralNotice(
+          interaction,
+          next ? "Awaiting user" : "Ticket active",
+          next
+            ? `Ticket **#${String(ticket.number).padStart(4, "0")}** is now awaiting a reply from the opener.`
+            : `Ticket **#${String(ticket.number).padStart(4, "0")}** is active again.`,
+          "#3ba55d",
+        );
+        return;
+      }
+
+      const targetMember = await resolveMember(interaction, "member");
+      if (!targetMember) {
+        await ephemeralNotice(
+          interaction,
+          "Member not found",
+          "Could not load that member. Try again or pick them from the list.",
+          "#ed4245",
+        );
+        return;
+      }
+      if (targetMember.user.bot) {
+        await ephemeralNotice(interaction, "Not allowed", "Bots cannot handle tickets.", "#ed4245");
+        return;
+      }
+      const targetName =
+        targetMember.displayName || targetMember.user.globalName || targetMember.user.username;
+      await transferTicket(
+        ticket,
+        actor,
+        {
+          id: targetMember.id,
+          name: targetName,
+          roles: Array.from(targetMember.roles.cache.keys()),
+        },
+        config,
+      );
+      await ephemeralNotice(
+        interaction,
+        "Ticket transferred",
+        `Ticket **#${String(ticket.number).padStart(4, "0")}** is now handled by **${targetName}**.`,
+        "#3ba55d",
+      );
+    } catch (error) {
+      const message =
+        error instanceof TicketError ? error.message : "The action could not be completed.";
+      await ephemeralNotice(interaction, "Could not complete", message, "#ed4245");
+    }
+    return;
+  }
+
   if (interaction.commandName === "claim" || interaction.commandName === "close") {
     if (!interaction.channelId) {
       return;
@@ -552,7 +903,58 @@ async function main(): Promise<void> {
       ),
     new SlashCommandBuilder().setName("stats").setDescription("Show ticket statistics"),
     new SlashCommandBuilder().setName("claim").setDescription("Claim the ticket in this thread"),
+    new SlashCommandBuilder().setName("unclaim").setDescription("Release the claim on this ticket"),
     new SlashCommandBuilder().setName("close").setDescription("Close the ticket in this thread"),
+    new SlashCommandBuilder()
+      .setName("transfer")
+      .setDescription("Transfer this ticket to another staff member")
+      .addUserOption((option) =>
+        option.setName("member").setDescription("Staff member to transfer the ticket to").setRequired(true),
+      ),
+    new SlashCommandBuilder()
+      .setName("awaiting")
+      .setDescription("Mark this ticket as awaiting the user or active")
+      .addBooleanOption((option) =>
+        option
+          .setName("awaiting")
+          .setDescription("True = waiting for the user, false = active (omit to toggle)"),
+      ),
+    new SlashCommandBuilder()
+      .setName("ticket")
+      .setDescription("Show details for the ticket in this thread"),
+    new SlashCommandBuilder()
+      .setName("tickets")
+      .setDescription("Get the link to the ticket dashboard"),
+    new SlashCommandBuilder().setName("help").setDescription("List all ServAns commands"),
+    new SlashCommandBuilder()
+      .setName("ping")
+      .setDescription("Check the bot latency and uptime"),
+    new SlashCommandBuilder()
+      .setName("userinfo")
+      .setDescription("Show information about a member")
+      .addUserOption((option) =>
+        option.setName("member").setDescription("Member to inspect (defaults to you)"),
+      ),
+    new SlashCommandBuilder()
+      .setName("serverinfo")
+      .setDescription("Show information about this server"),
+    new SlashCommandBuilder()
+      .setName("avatar")
+      .setDescription("Show a member's avatar")
+      .addUserOption((option) =>
+        option.setName("member").setDescription("Member whose avatar to show (defaults to you)"),
+      ),
+    new SlashCommandBuilder()
+      .setName("roll")
+      .setDescription("Roll a die")
+      .addIntegerOption((option) =>
+        option
+          .setName("sides")
+          .setDescription("Number of sides (defaults to 100)")
+          .setMinValue(2)
+          .setMaxValue(1000),
+      ),
+    new SlashCommandBuilder().setName("coinflip").setDescription("Flip a coin"),
   ].map((command) => command.toJSON());
 
   client.once(Events.ClientReady, async (readyClient) => {

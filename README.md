@@ -204,7 +204,19 @@ Slash commands (registered in `guildId`):
 | `/panel [channel]` | Admin/CEO | Publish the ticket panel |
 | `/stats` | Admin/CEO | Ticket totals and most tickets handled |
 | `/claim` | Ticket staff | Claim the current ticket |
+| `/unclaim` | Ticket staff | Release the claim on the current ticket |
 | `/close` | Ticket staff (or opener if allowed) | Close the current ticket |
+| `/transfer <member>` | Ticket staff | Hand the current ticket to another staff member |
+| `/awaiting [awaiting]` | Ticket staff | Mark the ticket awaiting the user, or active again |
+| `/ticket` | Ticket staff | Show status, claimer, tags and link for the current ticket |
+| `/tickets` | Everyone | Link to the web ticket dashboard |
+| `/help` | Everyone | List every command |
+| `/ping` | Everyone | Gateway latency and bot uptime |
+| `/userinfo [member]` | Everyone | Account, join date, top role and roles |
+| `/serverinfo` | Everyone | Server name, owner, age, member and channel counts |
+| `/avatar [member]` | Everyone | Show a member avatar |
+| `/roll [sides]` | Everyone | Roll a die (2–1000 sides) |
+| `/coinflip` | Everyone | Flip a coin |
 
 ### Welcome container
 

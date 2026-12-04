@@ -74,12 +74,14 @@ export function computeStats(config: BotConfig, tickets: TicketRecord[]): Stats 
     return entry;
   };
   for (const ticket of tickets) {
-    if (ticket.claimedBy) {
+    // Staff stats measure work done for other people. If the person who opened
+    // the ticket also claimed or closed it, that is self-service, not handling.
+    if (ticket.claimedBy && ticket.claimedBy !== ticket.userId) {
       const entry = bucket(ticket.claimedBy, ticket.claimedByName || "Unknown");
       entry.claimed += 1;
       entry.handled.add(ticket.id);
     }
-    if (ticket.closedBy) {
+    if (ticket.closedBy && ticket.closedBy !== ticket.userId) {
       const entry = bucket(ticket.closedBy, ticket.closedByName || "Unknown");
       entry.closed += 1;
       entry.handled.add(ticket.id);

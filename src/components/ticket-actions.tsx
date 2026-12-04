@@ -6,6 +6,7 @@ import {
   ArrowRightLeft,
   BellRing,
   Check,
+  Hourglass,
   Loader2,
   Lock,
   Send,
@@ -15,7 +16,15 @@ import {
 } from "lucide-react";
 
 type Panel = "call" | "transfer" | "close-request" | "close" | null;
-type Busy = "claim" | "close" | "unclaim" | "call" | "transfer" | "close-request" | null;
+type Busy =
+  | "claim"
+  | "close"
+  | "unclaim"
+  | "call"
+  | "transfer"
+  | "awaiting"
+  | "close-request"
+  | null;
 
 type MemberResult = {
   id: string;
@@ -28,6 +37,7 @@ export function TicketActions({
   status,
   claimedBy,
   claimedByName,
+  awaitingUser = false,
   currentUserId,
   canClaim = true,
   canClose = true,
@@ -39,6 +49,7 @@ export function TicketActions({
   status: "open" | "closed";
   claimedBy: string | null;
   claimedByName?: string | null;
+  awaitingUser?: boolean;
   currentUserId: string;
   canClaim?: boolean;
   canClose?: boolean;
@@ -110,7 +121,14 @@ export function TicketActions({
   }
 
   async function run(
-    kind: "claim" | "close" | "unclaim" | "call" | "transfer" | "close-request",
+    kind:
+      | "claim"
+      | "close"
+      | "unclaim"
+      | "call"
+      | "transfer"
+      | "awaiting"
+      | "close-request",
     body?: Record<string, unknown>,
   ) {
     setBusy(kind);
@@ -139,6 +157,9 @@ export function TicketActions({
       } else if (kind === "transfer") {
         setNotice(`Ticket transferred to ${data.member?.name ?? "the selected member"}.`);
         resetPanels();
+      } else if (kind === "awaiting") {
+        setNotice(awaitingUser ? "Ticket marked as active again." : "Ticket marked as awaiting user.");
+        setPanel(null);
       } else if (kind === "close-request") {
         setNotice("Close request sent to the ticket opener.");
         resetPanels();
@@ -189,6 +210,28 @@ export function TicketActions({
           >
             <ArrowRightLeft className="h-4 w-4" />
             Transfer
+          </button>
+        )}
+        {canManage && claimedBy && (
+          <button
+            type="button"
+            className={
+              awaitingUser
+                ? "btn-secondary border-amber-400/30 bg-amber-400/10 text-amber-200"
+                : "btn-secondary"
+            }
+            disabled={busy !== null}
+            onClick={() => {
+              setPanel(null);
+              void run("awaiting", { awaiting: !awaitingUser });
+            }}
+          >
+            {busy === "awaiting" ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Hourglass className="h-4 w-4" />
+            )}
+            {awaitingUser ? "Mark active" : "Awaiting user"}
           </button>
         )}
         {canManage && claimedBy && (

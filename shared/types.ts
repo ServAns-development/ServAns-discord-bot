@@ -143,6 +143,8 @@ export type TicketRecord = {
   closeRequest?: TicketCloseRequest | null;
   /** Ids of the premade tags attached to this ticket. */
   tags?: string[];
+  /** Staff manually marked this ticket as waiting for the opener's reply. */
+  awaitingUser?: boolean;
   status: TicketStatus;
   createdAt: number;
   firstResponseAt: number | null;
@@ -173,6 +175,8 @@ export type TicketEventKind =
   | "claimed"
   | "unclaimed"
   | "transferred"
+  | "awaiting-user"
+  | "awaiting-staff"
   | "close-request"
   | "close-request-denied"
   | "close-request-accepted";

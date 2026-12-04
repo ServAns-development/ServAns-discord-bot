@@ -8,7 +8,7 @@ import { ticketNumber, timeAgo } from "@/lib/format";
 import { StatusBadge } from "@/components/ui";
 import { Pagination } from "@/components/pagination";
 
-type StatusFilter = "all" | "unclaimed" | "claimed" | "yours";
+type StatusFilter = "all" | "unclaimed" | "claimed" | "awaiting" | "yours";
 
 const PAGE_SIZE = 10;
 
@@ -24,6 +24,7 @@ const STATUSES: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "unclaimed", label: "Unclaimed" },
   { value: "claimed", label: "Claimed" },
+  { value: "awaiting", label: "Awaiting user" },
   { value: "yours", label: "Yours" },
 ];
 
@@ -68,6 +69,7 @@ export function TicketsBrowser({
       if (ticket.status !== "open") return false;
       if (status === "claimed" && !ticket.claimedBy) return false;
       if (status === "unclaimed" && ticket.claimedBy) return false;
+      if (status === "awaiting" && !ticket.awaitingUser) return false;
       if (status === "yours") {
         const yours = staff ? ticket.claimedBy === currentUserId : ticket.userId === currentUserId;
         if (!yours) return false;
@@ -288,7 +290,11 @@ export function TicketsBrowser({
                         )}
                       </div>
                       <span className="lg:hidden">
-                        <StatusBadge status={ticket.status} claimed={Boolean(ticket.claimedBy)} />
+                        <StatusBadge
+                          status={ticket.status}
+                          claimed={Boolean(ticket.claimedBy)}
+                          awaitingUser={ticket.awaitingUser}
+                        />
                       </span>
                     </div>
                     <div className="min-w-0">
@@ -320,7 +326,11 @@ export function TicketsBrowser({
                       {ticket.claimedByName || <span className="text-ink-600">Unclaimed</span>}
                     </span>
                     <span className="hidden lg:block">
-                      <StatusBadge status={ticket.status} claimed={Boolean(ticket.claimedBy)} />
+                      <StatusBadge
+                        status={ticket.status}
+                        claimed={Boolean(ticket.claimedBy)}
+                        awaitingUser={ticket.awaitingUser}
+                      />
                     </span>
                     <span
                       className="text-left font-mono text-[11px] text-ink-500 lg:text-right"

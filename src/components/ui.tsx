@@ -46,12 +46,28 @@ export function StatCard({
   );
 }
 
-export function StatusBadge({ status, claimed }: { status: "open" | "closed"; claimed?: boolean }) {
+export function StatusBadge({
+  status,
+  claimed,
+  awaitingUser,
+}: {
+  status: "open" | "closed";
+  claimed?: boolean;
+  awaitingUser?: boolean;
+}) {
   if (status === "closed") {
     return (
       <span className="badge border-white/10 bg-white/[0.03] text-ink-400">
         <span className="h-1.5 w-1.5 rounded-full bg-ink-500" />
         Closed
+      </span>
+    );
+  }
+  if (awaitingUser) {
+    return (
+      <span className="badge border-amber-400/20 bg-amber-400/10 text-amber-300">
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+        Awaiting user
       </span>
     );
   }

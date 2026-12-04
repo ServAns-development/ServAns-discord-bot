@@ -7,6 +7,7 @@ import {
   ExternalLink,
   BellRing,
   Hash,
+  Hourglass,
   Lock,
   MessageSquare,
   User,
@@ -190,7 +191,11 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-mono text-xs text-ink-500">{ticketNumber(ticket.number)}</p>
-                <StatusBadge status={ticket.status} claimed={Boolean(ticket.claimedBy)} />
+                <StatusBadge
+                  status={ticket.status}
+                  claimed={Boolean(ticket.claimedBy)}
+                  awaitingUser={ticket.awaitingUser}
+                />
               </div>
               <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
                 {ticket.categoryLabel}
@@ -206,6 +211,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 status={ticket.status}
                 claimedBy={ticket.claimedBy}
                 claimedByName={ticket.claimedByName}
+                awaitingUser={ticket.awaitingUser ?? false}
                 currentUserId={user.id}
                 canClaim={staff}
                 canClose={canClose}
@@ -277,6 +283,15 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
               </DetailRow>
               <DetailRow icon={UserCheck} label="Claimed by">
                 {ticket.claimedByName || <span className="text-ink-500">Nobody yet</span>}
+              </DetailRow>
+              <DetailRow icon={Hourglass} label="Reply status">
+                {ticket.status === "closed" ? (
+                  <span className="text-ink-500">Closed</span>
+                ) : ticket.awaitingUser ? (
+                  <span className="text-amber-300">Awaiting user</span>
+                ) : (
+                  <span className="text-ink-300">Active</span>
+                )}
               </DetailRow>
               {calledUserIds.length > 0 && (
                 <DetailRow icon={UserPlus} label="Called in">

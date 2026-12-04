@@ -206,6 +206,7 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketReco
     claimedBy: null,
     claimedByName: null,
     claimedByRank: null,
+    awaitingUser: false,
     status: "open",
     createdAt: now,
     firstResponseAt: null,
@@ -417,6 +418,7 @@ export async function refreshTicketMessage(config: BotConfig, ticket: TicketReco
   await editChannelMessage(ticket.channelId, ticket.messageId, {
     components: renderTicketComponents(config, ticket, {
       claimedByName: ticket.claimedByName,
+      awaitingUser: ticket.awaitingUser,
       websiteUrl: ticketWebsiteUrl(ticket.id),
     }),
   });
@@ -476,6 +478,47 @@ export async function unclaimTicket(
     "unclaimed",
     actor.name,
     `Claim released by ${actor.name}. The ticket is unclaimed again.`,
+  );
+  await refreshTicketMessage(config, updated).catch(() => undefined);
+  return updated;
+}
+
+/**
+ * Manually marks a ticket as waiting for the opener's reply (or active again).
+ * This is a staff-owned status: it never changes automatically, and the ticket
+ * list can filter on it.
+ */
+export async function setTicketAwaitingUser(
+  ticket: TicketRecord,
+  actor: Actor,
+  config: BotConfig,
+  awaiting: boolean,
+): Promise<TicketRecord> {
+  if (ticket.status !== "open") {
+    throw new TicketError("closed", "This ticket is already closed.");
+  }
+  if (!canStaffReply(ticket, actor.id, actor.roles ?? [], config)) {
+    throw new TicketError(
+      "permission",
+      `This ticket is claimed by ${ticket.claimedByName ?? "another staff member"}. Only they (or a higher-ranked staff member) can change its status.`,
+    );
+  }
+  if (Boolean(ticket.awaitingUser) === awaiting) {
+    return ticket;
+  }
+  const store = getStore();
+  const updated =
+    (await store.updateTicket(ticket.id, { awaitingUser: awaiting })) ?? {
+      ...ticket,
+      awaitingUser: awaiting,
+    };
+  await recordTicketEvent(
+    updated,
+    awaiting ? "awaiting-user" : "awaiting-staff",
+    actor.name,
+    awaiting
+      ? `${actor.name} marked the ticket as awaiting a reply from ${ticket.username}.`
+      : `${actor.name} marked the ticket as active again.`,
   );
   await refreshTicketMessage(config, updated).catch(() => undefined);
   return updated;

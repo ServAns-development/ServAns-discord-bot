@@ -161,6 +161,9 @@ Change the four role lists under **Roles & access** in the config manager or in 
   timeline.
 - **Transfer** hands a claimed ticket to another staff member. The new claimer is added to the
   private thread, the previous claimer is removed, and any pending close request is discarded.
+- **Awaiting user** is a manual status toggled by the claimer (or higher-ranked staff). It shows an
+  amber badge in the ticket list and detail page, updates the Discord ticket container, and is
+  available as its own **Awaiting user** filter. **Mark active** clears it.
 - **Call for help** adds another member to the private thread and pings them. Called members can
   reply to the ticket even though they are not the claimer.
 - **Request close** sends the opener a container with the reason and **Confirm close** / **Keep
@@ -172,8 +175,8 @@ Change the four role lists under **Roles & access** in the config manager or in 
 - **Close ticket** / `/close` asks for confirmation. The bot saves an HTML transcript from the
   website conversation, uploads it to the transcript channel (if configured) and deletes the thread.
 - Closed tickets leave the **Tickets** list and appear on **Transcripts** instead.
-- The Tickets list can be filtered with **All**, **Unclaimed**, **Claimed** and **Yours** (tickets
-  you claimed as staff). Long lists are split into pages of 10.
+- The Tickets list can be filtered with **All**, **Unclaimed**, **Claimed**, **Awaiting user** and
+  **Yours** (tickets you claimed as staff). Long lists are split into pages of 10.
 - **Unread indicators** mark tickets with activity since you last opened them. The Tickets list shows
   a dot and **New** badge on those rows, and the sidebar shows the total open unread count.
 - **Internal notes** let staff leave a private note on any ticket. Notes are never sent to Discord,

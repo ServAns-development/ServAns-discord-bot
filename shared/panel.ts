@@ -225,6 +225,7 @@ export function renderWelcomeComponents(
 
 export type TicketMessageOptions = {
   claimedByName?: string | null;
+  awaitingUser?: boolean;
   viewerIsStaff?: boolean;
   closed?: boolean;
   websiteUrl?: string | null;
@@ -247,9 +248,11 @@ export function renderTicketComponents(
   const claimedByName = options.claimedByName ?? null;
   const status = options.closed
     ? "🔒 Closed"
-    : claimedByName
-      ? `🙋 Claimed by **${claimedByName}**`
-      : "🕓 Waiting for a team member";
+    : options.awaitingUser
+      ? "⏳ Awaiting user"
+      : claimedByName
+        ? `🙋 Claimed by **${claimedByName}**`
+        : "🕓 Waiting for a team member";
 
   const lines = [
     `**Opened by** <@${ticket.userId}>`,

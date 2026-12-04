@@ -7,6 +7,7 @@ import {
   BellRing,
   Check,
   Hash,
+  Hourglass,
   Loader2,
   Lock,
   RefreshCw,
@@ -107,6 +108,18 @@ function eventAppearance(kind: string): {
     return {
       icon: ArrowRightLeft,
       className: "border-sky-400/20 bg-sky-400/[0.06] text-sky-200",
+    };
+  }
+  if (kind === "awaiting-user") {
+    return {
+      icon: Hourglass,
+      className: "border-amber-400/20 bg-amber-400/[0.06] text-amber-200",
+    };
+  }
+  if (kind === "awaiting-staff") {
+    return {
+      icon: Hourglass,
+      className: "border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-200",
     };
   }
   if (kind === "close-request-denied") {

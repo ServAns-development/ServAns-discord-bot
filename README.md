@@ -154,7 +154,7 @@ Change the four role lists under **Roles & access** in the config manager or in 
   `**<username>:** <message>`.
 - When a ticket opens, the bot pings the category roles in **New-ticket notifications** (or the
   transcript channel when that field is empty).
-- Staff **claim** a ticket from the dashboard (or `/claim`). Only the claimer is added to the private
+- Staff **claim** a ticket from the dashboard. Only the claimer is added to the private
   thread, so other staff cannot read it in Discord — they use the dashboard instead. The thread shows
   **“<username> has claimed the ticket!”**.
 - The first staff website reply also claims an unclaimed ticket. After that, only the claimer may
@@ -203,11 +203,7 @@ Slash commands (registered in `guildId`):
 | --- | --- | --- |
 | `/panel [channel]` | Admin/CEO | Publish the ticket panel |
 | `/stats` | Admin/CEO | Ticket totals and most tickets handled |
-| `/claim` | Ticket staff | Claim the current ticket |
-| `/unclaim` | Ticket staff | Release the claim on the current ticket |
 | `/close` | Ticket staff (or opener if allowed) | Close the current ticket |
-| `/transfer <member>` | Ticket staff | Hand the current ticket to another staff member |
-| `/awaiting [awaiting]` | Ticket staff | Mark the ticket awaiting the user, or active again |
 | `/ticket` | Ticket staff | Show status, claimer, tags and link for the current ticket |
 | `/tickets` | Everyone | Link to the web ticket dashboard |
 | `/help` | Everyone | List every command |

@@ -26,11 +26,8 @@ import {
   publishPanel,
   recordTicketEvent,
   recordTicketMessage,
-  setTicketAwaitingUser,
   ticketWebsiteUrl,
   TicketError,
-  transferTicket,
-  unclaimTicket,
 } from "../shared/tickets";
 import { getStore, newTicketId, storeKindLabel } from "../shared/store";
 import { mongoDbName } from "../shared/mongo";
@@ -565,10 +562,7 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
     const lines = [
       "**Tickets**",
       "`/panel` — publish the ticket panel (CEO / admin)",
-      "`/claim` · `/unclaim` — claim or release the ticket in this thread",
       "`/close` — close the ticket in this thread",
-      "`/transfer` — hand the ticket to another staff member",
-      "`/awaiting` — toggle awaiting the user",
       "`/ticket` — show details for the ticket in this thread",
       "`/tickets` — link to the web dashboard",
       "`/stats` — ticket statistics (CEO / admin)",
@@ -725,12 +719,7 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
     return;
   }
 
-  if (
-    interaction.commandName === "ticket" ||
-    interaction.commandName === "unclaim" ||
-    interaction.commandName === "transfer" ||
-    interaction.commandName === "awaiting"
-  ) {
+  if (interaction.commandName === "ticket") {
     if (!interaction.channelId) {
       await ephemeralNotice(interaction, "Not a ticket", "This command only works inside a ticket thread.", "#ed4245");
       return;
@@ -744,110 +733,37 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
       await ephemeralNotice(interaction, "No permission", "You do not have a role that can handle tickets.", "#ed4245");
       return;
     }
-    const actor = {
-      id: interaction.user.id,
-      name: displayName(interaction),
-      roles: rolesOf(interaction),
-    };
-    try {
-      if (interaction.commandName === "ticket") {
-        const link = ticketWebsiteUrl(ticket.id);
-        const tags =
-          ticket.tags && ticket.tags.length > 0
-            ? ticket.tags
-                .map((id) => config.tickets.tags.find((tag) => tag.id === id)?.label ?? id)
-                .join(", ")
-            : "None";
-        await interaction.editReply({
-          flags: MessageFlags.IsComponentsV2,
-          components: infoContainer(
-            `Ticket #${String(ticket.number).padStart(4, "0")}`,
-            [
-              `**Category** ${ticket.categoryLabel}`,
-              `**Status** ${ticket.status === "open" ? "Open" : "Closed"}${
-                ticket.status === "open" && ticket.awaitingUser ? " · awaiting user" : ""
-              }`,
-              `**Opened by** <@${ticket.userId}>`,
-              `**Claimed by** ${ticket.claimedBy ? `<@${ticket.claimedBy}>` : "Unclaimed"}`,
-              `**Tags** ${tags}`,
-              `**Opened** ${timestamp(ticket.createdAt)}`,
-              link ? `**Dashboard** ${link}` : "",
-            ]
-              .filter(Boolean)
-              .join("\n"),
-          ),
-          allowedMentions: { parse: [] },
-        });
-        return;
-      }
-
-      if (interaction.commandName === "unclaim") {
-        await unclaimTicket(ticket, actor, config);
-        await ephemeralNotice(
-          interaction,
-          "Claim released",
-          `Ticket **#${String(ticket.number).padStart(4, "0")}** is unclaimed again.`,
-          "#3ba55d",
-        );
-        return;
-      }
-
-      if (interaction.commandName === "awaiting") {
-        const requested = interaction.options.getBoolean("awaiting");
-        const next = requested ?? !ticket.awaitingUser;
-        await setTicketAwaitingUser(ticket, actor, config, next);
-        await ephemeralNotice(
-          interaction,
-          next ? "Awaiting user" : "Ticket active",
-          next
-            ? `Ticket **#${String(ticket.number).padStart(4, "0")}** is now awaiting a reply from the opener.`
-            : `Ticket **#${String(ticket.number).padStart(4, "0")}** is active again.`,
-          "#3ba55d",
-        );
-        return;
-      }
-
-      const targetMember = await resolveMember(interaction, "member");
-      if (!targetMember) {
-        await ephemeralNotice(
-          interaction,
-          "Member not found",
-          "Could not load that member. Try again or pick them from the list.",
-          "#ed4245",
-        );
-        return;
-      }
-      if (targetMember.user.bot) {
-        await ephemeralNotice(interaction, "Not allowed", "Bots cannot handle tickets.", "#ed4245");
-        return;
-      }
-      const targetName =
-        targetMember.displayName || targetMember.user.globalName || targetMember.user.username;
-      await transferTicket(
-        ticket,
-        actor,
-        {
-          id: targetMember.id,
-          name: targetName,
-          roles: Array.from(targetMember.roles.cache.keys()),
-        },
-        config,
-      );
-      await ephemeralNotice(
-        interaction,
-        "Ticket transferred",
-        `Ticket **#${String(ticket.number).padStart(4, "0")}** is now handled by **${targetName}**.`,
-        "#3ba55d",
-      );
-    } catch (error) {
-      const message =
-        error instanceof TicketError ? error.message : "The action could not be completed.";
-      await ephemeralNotice(interaction, "Could not complete", message, "#ed4245");
-    }
+    const link = ticketWebsiteUrl(ticket.id);
+    const tags =
+      ticket.tags && ticket.tags.length > 0
+        ? ticket.tags
+            .map((id) => config.tickets.tags.find((tag) => tag.id === id)?.label ?? id)
+            .join(", ")
+        : "None";
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: infoContainer(
+        `Ticket #${String(ticket.number).padStart(4, "0")}`,
+        [
+          `**Category** ${ticket.categoryLabel}`,
+          `**Status** ${ticket.status === "open" ? "Open" : "Closed"}${
+            ticket.status === "open" && ticket.awaitingUser ? " · awaiting user" : ""
+          }`,
+          `**Opened by** <@${ticket.userId}>`,
+          `**Claimed by** ${ticket.claimedBy ? `<@${ticket.claimedBy}>` : "Unclaimed"}`,
+          `**Tags** ${tags}`,
+          `**Opened** ${timestamp(ticket.createdAt)}`,
+          link ? `**Dashboard** ${link}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      ),
+      allowedMentions: { parse: [] },
+    });
     return;
   }
 
-  if (interaction.commandName === "claim" || interaction.commandName === "close") {
+  if (interaction.commandName === "close") {
     if (!interaction.channelId) {
       return;
     }
@@ -856,11 +772,7 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
       await ephemeralNotice(interaction, "Not a ticket", "This command only works inside a ticket thread.", "#ed4245");
       return;
     }
-    if (interaction.commandName === "claim") {
-      await handleClaim(interaction, ticket.id);
-    } else {
-      await handleClosePrompt(interaction, ticket.id);
-    }
+    await handleClosePrompt(interaction, ticket.id);
   }
 }
 
@@ -902,23 +814,7 @@ async function main(): Promise<void> {
         option.setName("channel").setDescription("Where to post the panel (defaults to this channel)"),
       ),
     new SlashCommandBuilder().setName("stats").setDescription("Show ticket statistics"),
-    new SlashCommandBuilder().setName("claim").setDescription("Claim the ticket in this thread"),
-    new SlashCommandBuilder().setName("unclaim").setDescription("Release the claim on this ticket"),
     new SlashCommandBuilder().setName("close").setDescription("Close the ticket in this thread"),
-    new SlashCommandBuilder()
-      .setName("transfer")
-      .setDescription("Transfer this ticket to another staff member")
-      .addUserOption((option) =>
-        option.setName("member").setDescription("Staff member to transfer the ticket to").setRequired(true),
-      ),
-    new SlashCommandBuilder()
-      .setName("awaiting")
-      .setDescription("Mark this ticket as awaiting the user or active")
-      .addBooleanOption((option) =>
-        option
-          .setName("awaiting")
-          .setDescription("True = waiting for the user, false = active (omit to toggle)"),
-      ),
     new SlashCommandBuilder()
       .setName("ticket")
       .setDescription("Show details for the ticket in this thread"),

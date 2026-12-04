@@ -21,8 +21,10 @@ import {
 import {
   MESSAGE_FLAG_COMPONENTS_V2,
   renderCloseRequestComponents,
+  renderNewTicketComponents,
   renderPanelComponents,
   renderTicketComponents,
+  renderTranscriptComponents,
 } from "./panel";
 import { buildTranscriptHtml } from "./transcript";
 
@@ -139,20 +141,12 @@ async function notifyNewTicket(
     console.warn("[tickets] No notification or transcript channel configured; new-ticket ping skipped.");
     return;
   }
-  const number = String(ticket.number).padStart(4, "0");
-  const websiteUrl = ticketWebsiteUrl(ticket.id);
-  const lines = [
-    `📨 **New ticket #${number}** · ${category.label}`,
-    `Opened by <@${ticket.userId}>`,
-  ];
-  if (websiteUrl) {
-    lines.push(`[Open it in the dashboard](${websiteUrl})`);
-  }
-  if (roleIds.length > 0) {
-    lines.push(roleIds.map((roleId) => `<@&${roleId}>`).join(" "));
-  }
   await sendChannelMessage(channelId, {
-    content: lines.join("\n").slice(0, 2000),
+    flags: MESSAGE_FLAG_COMPONENTS_V2,
+    components: renderNewTicketComponents(config, ticket, category, {
+      websiteUrl: ticketWebsiteUrl(ticket.id),
+      roleIds,
+    }),
     allowed_mentions: { parse: [], roles: roleIds, users: [ticket.userId] },
   }).catch((error) => console.error("[tickets] Could not send the new-ticket notification:", error));
 }
@@ -654,11 +648,18 @@ export async function closeTicket(input: CloseTicketInput): Promise<TicketRecord
 
   if (config.tickets.transcriptChannelId) {
     const filename = `ticket-${String(ticket.number).padStart(4, "0")}.html`;
+    const transcriptComponents = renderTranscriptComponents(config, closing, {
+      closedByName: actor.name,
+      closedAt,
+      filename,
+      websiteUrl: ticketWebsiteUrl(ticket.id),
+    });
     await sendTranscriptFile(
       config.tickets.transcriptChannelId,
       filename,
       html,
       `Ticket #${String(ticket.number).padStart(4, "0")} (${ticket.categoryLabel}) was closed by **${actor.name}**.`,
+      transcriptComponents,
     ).catch((error) => console.error("[tickets] Could not upload the transcript:", error));
   }
 

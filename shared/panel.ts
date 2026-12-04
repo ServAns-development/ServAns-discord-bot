@@ -8,6 +8,7 @@ export const COMPONENT = {
   TEXT_DISPLAY: 10,
   THUMBNAIL: 11,
   MEDIA_GALLERY: 12,
+  FILE: 13,
   SEPARATOR: 14,
   CONTAINER: 17,
 } as const;
@@ -293,6 +294,107 @@ export function renderTicketComponents(
       type: COMPONENT.CONTAINER,
       accent_color: hexToInt(config.panel.accentColor),
       components: inner,
+    },
+  ];
+}
+
+/**
+ * Container posted in the notification channel when a ticket is opened. Staff
+ * cannot see the private thread until they claim the ticket, so this is the
+ * message that tells them a new ticket exists and pings the category roles.
+ */
+export function renderNewTicketComponents(
+  config: BotConfig,
+  ticket: Pick<TicketRecord, "id" | "number" | "categoryId" | "categoryLabel" | "userId" | "createdAt" | "username">,
+  category: TicketCategory,
+  options: { websiteUrl?: string | null; roleIds?: string[] } = {},
+): Record<string, unknown>[] {
+  const number = String(ticket.number).padStart(4, "0");
+  const lines = [
+    `**Opened by** <@${ticket.userId}>`,
+    `**Opened** <t:${Math.floor(ticket.createdAt / 1000)}:R>`,
+    `**Category** ${ticket.categoryLabel}`,
+    `**Ticket ID** \`${ticket.id}\``,
+  ];
+  if (options.websiteUrl) {
+    lines.push(`[Open it in the dashboard](${options.websiteUrl})`);
+  }
+  const roleIds = options.roleIds ?? [];
+  if (roleIds.length > 0) {
+    lines.push(roleIds.map((roleId) => `<@&${roleId}>`).join(" "));
+  }
+
+  return [
+    {
+      type: COMPONENT.CONTAINER,
+      accent_color: hexToInt(config.panel.accentColor),
+      components: [
+        textDisplay(`## 📨 New ticket #${number} · ${ticket.categoryLabel}`),
+        textDisplay(lines.join("\n")),
+      ],
+    },
+  ];
+}
+
+/**
+ * Container posted in the transcript channel when a ticket closes. It includes
+ * the people involved, the tags, the ticket metadata, a dashboard link and the
+ * attached HTML transcript file.
+ */
+export function renderTranscriptComponents(
+  config: BotConfig,
+  ticket: Pick<
+    TicketRecord,
+    | "id"
+    | "number"
+    | "categoryId"
+    | "categoryLabel"
+    | "userId"
+    | "username"
+    | "claimedByName"
+    | "closeReason"
+    | "tags"
+    | "createdAt"
+  >,
+  options: {
+    closedByName: string;
+    closedAt: number;
+    filename: string;
+    websiteUrl?: string | null;
+  },
+): Record<string, unknown>[] {
+  const number = String(ticket.number).padStart(4, "0");
+  const tagLabels = (ticket.tags ?? [])
+    .map((id) => config.tickets.tags.find((tag) => tag.id === id)?.label)
+    .filter((label): label is string => Boolean(label));
+  const lines = [
+    `**Opened by** <@${ticket.userId}> · <t:${Math.floor(ticket.createdAt / 1000)}:R>`,
+    `**Claimed by** ${ticket.claimedByName ? `**${ticket.claimedByName}**` : "Unclaimed"}`,
+    `**Closed by** **${options.closedByName}** · <t:${Math.floor(options.closedAt / 1000)}:F>`,
+    `**Category** ${ticket.categoryLabel}`,
+    `**Tags** ${tagLabels.length > 0 ? tagLabels.join(", ") : "None"}`,
+    `**Ticket ID** \`${ticket.id}\``,
+  ];
+  if (ticket.closeReason) {
+    lines.push(`**Close reason** ${ticket.closeReason}`);
+  }
+  if (options.websiteUrl) {
+    lines.push(`[View ticket in the dashboard](${options.websiteUrl})`);
+  }
+
+  return [
+    {
+      type: COMPONENT.CONTAINER,
+      accent_color: hexToInt(config.panel.accentColor),
+      components: [
+        textDisplay(`## 🗂 Ticket #${number} · ${ticket.categoryLabel}`),
+        textDisplay(lines.join("\n")),
+        { type: COMPONENT.SEPARATOR, divider: true, spacing: 1 },
+        {
+          type: COMPONENT.FILE,
+          file: { url: `attachment://${options.filename}` },
+        },
+      ],
     },
   ];
 }

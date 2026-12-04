@@ -4,9 +4,7 @@
  * gateway connection lives in another container.
  */
 
-import type { BotConfig, TicketCategory } from "./types";
-import type { TicketRecord } from "./types";
-import { hexToInt } from "./panel";
+import { MESSAGE_FLAG_COMPONENTS_V2 } from "./panel";
 
 const API_BASE = "https://discord.com/api/v10";
 
@@ -298,19 +296,30 @@ export async function sendTranscriptFile(
   filename: string,
   html: string,
   content: string,
+  components?: Record<string, unknown>[],
 ): Promise<void> {
   const token = botToken();
   if (!token) {
     throw new Error("DISCORD_TOKEN is not set");
   }
   const form = new FormData();
-  form.append(
-    "payload_json",
-    JSON.stringify({
-      content,
-      allowed_mentions: { parse: [] },
-    }),
-  );
+  // Components V2 messages cannot include `content`; the summary lives in the
+  // container instead. The attachment has to be declared so the File component
+  // can reference it with `attachment://<filename>`.
+  const payload: Record<string, unknown> =
+    components && components.length > 0
+      ? {
+          flags: MESSAGE_FLAG_COMPONENTS_V2,
+          components,
+          attachments: [{ id: 0, filename, description: "Ticket transcript" }],
+          allowed_mentions: { parse: [] },
+        }
+      : {
+          content,
+          attachments: [{ id: 0, filename, description: "Ticket transcript" }],
+          allowed_mentions: { parse: [] },
+        };
+  form.append("payload_json", JSON.stringify(payload));
   form.append("files[0]", new Blob([html], { type: "text/html" }), filename);
   const response = await fetch(`${API_BASE}/channels/${channelId}/messages`, {
     method: "POST",

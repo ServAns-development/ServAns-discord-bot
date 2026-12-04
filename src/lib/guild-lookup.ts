@@ -4,6 +4,7 @@ import {
   searchGuildMembers,
   type DiscordMember,
 } from "@shared/discord";
+import { staffRank } from "@shared/access";
 import type { BotConfig } from "@shared/types";
 
 export type LookupChannel = {
@@ -18,6 +19,8 @@ export type LookupMember = {
   name: string;
   username: string;
   avatar: string | null;
+  /** Staff rank (0 = not ticket staff). Used to filter escalation targets. */
+  rank: number;
 };
 
 // Channels change rarely, so a short in-process cache keeps the ticket page
@@ -124,5 +127,6 @@ export async function guildMemberSearch(
     name: memberName(member),
     username: member.user.username,
     avatar: member.user.avatar,
+    rank: staffRank(member.roles, config),
   }));
 }

@@ -10,18 +10,22 @@ import {
   Loader2,
   Lock,
   Send,
+  TrendingUp,
   Undo2,
+  UserMinus,
   UserPlus,
   X,
 } from "lucide-react";
 
-type Panel = "call" | "transfer" | "close-request" | "close" | null;
+type Panel = "call" | "transfer" | "escalate" | "close-request" | "close" | null;
 type Busy =
   | "claim"
   | "close"
   | "unclaim"
   | "call"
   | "transfer"
+  | "escalate"
+  | "remove-call"
   | "awaiting"
   | "close-request"
   | null;
@@ -30,6 +34,12 @@ type MemberResult = {
   id: string;
   name: string;
   username: string;
+  rank?: number;
+};
+
+type CalledMember = {
+  id: string;
+  name: string;
 };
 
 export function TicketActions({
@@ -37,7 +47,9 @@ export function TicketActions({
   status,
   claimedBy,
   claimedByName,
+  claimedByRank = 0,
   awaitingUser = false,
+  calledMembers = [],
   currentUserId,
   canClaim = true,
   canClose = true,
@@ -49,7 +61,9 @@ export function TicketActions({
   status: "open" | "closed";
   claimedBy: string | null;
   claimedByName?: string | null;
+  claimedByRank?: number;
   awaitingUser?: boolean;
+  calledMembers?: CalledMember[];
   currentUserId: string;
   canClaim?: boolean;
   canClose?: boolean;
@@ -70,7 +84,7 @@ export function TicketActions({
   const [selectedMember, setSelectedMember] = useState<MemberResult | null>(null);
 
   useEffect(() => {
-    if (panel !== "call" && panel !== "transfer") {
+    if (panel !== "call" && panel !== "transfer" && panel !== "escalate") {
       return;
     }
     const query = memberQuery.trim();
@@ -107,6 +121,10 @@ export function TicketActions({
     };
   }, [memberQuery, panel]);
 
+  const escalationTargets = memberResults.filter(
+    (member) => (member.rank ?? 0) > claimedByRank,
+  );
+
   if (status === "closed") {
     return null;
   }
@@ -127,6 +145,8 @@ export function TicketActions({
       | "unclaim"
       | "call"
       | "transfer"
+      | "escalate"
+      | "remove-call"
       | "awaiting"
       | "close-request",
     body?: Record<string, unknown>,
@@ -157,6 +177,11 @@ export function TicketActions({
       } else if (kind === "transfer") {
         setNotice(`Ticket transferred to ${data.member?.name ?? "the selected member"}.`);
         resetPanels();
+      } else if (kind === "escalate") {
+        setNotice(`Ticket escalated to ${data.member?.name ?? "the selected staff member"}.`);
+        resetPanels();
+      } else if (kind === "remove-call") {
+        setNotice(`${data.member?.name ?? "The helper"} was removed from the ticket.`);
       } else if (kind === "awaiting") {
         setNotice(awaitingUser ? "Ticket marked as active again." : "Ticket marked as awaiting user.");
         setPanel(null);
@@ -210,6 +235,21 @@ export function TicketActions({
           >
             <ArrowRightLeft className="h-4 w-4" />
             Transfer
+          </button>
+        )}
+        {canManage && claimedBy && claimedByRank < 4 && (
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy !== null}
+            onClick={() => {
+              setNotice(null);
+              setError(null);
+              setPanel(panel === "escalate" ? null : "escalate");
+            }}
+          >
+            <TrendingUp className="h-4 w-4" />
+            Escalate
           </button>
         )}
         {canManage && claimedBy && (
@@ -298,6 +338,92 @@ export function TicketActions({
         )}
       </div>
 
+      {panel === "escalate" && (
+        <div className="rounded-lg border border-red-400/20 bg-red-400/[0.05] p-3">
+          <p className="text-xs font-medium text-white">Escalate this ticket</p>
+          <p className="mt-1 text-[11px] leading-5 text-ink-500">
+            Hand the ticket to a higher-ranked staff member. They become the new claimer and are
+            added to the private Discord thread.
+          </p>
+          <input
+            className="input mt-3 h-9"
+            placeholder="Search higher-ranked staff…"
+            value={memberQuery}
+            onChange={(event) => {
+              setMemberQuery(event.target.value);
+              setSelectedMember(null);
+            }}
+            autoFocus
+          />
+          {memberSearching && (
+            <p className="mt-2 flex items-center gap-1.5 text-[11px] text-ink-500">
+              <Loader2 className="h-3 w-3 animate-spin" /> Searching…
+            </p>
+          )}
+          {!memberSearching && memberQuery.trim() && escalationTargets.length === 0 && (
+            <p className="mt-2 text-[11px] text-ink-500">
+              No higher-ranked staff matched that search.
+            </p>
+          )}
+          {escalationTargets.length > 0 && (
+            <div className="mt-2 max-h-44 overflow-y-auto rounded-md border border-white/10 bg-ink-900">
+              {escalationTargets.map((member) => (
+                <button
+                  key={member.id}
+                  type="button"
+                  onClick={() => setSelectedMember(member)}
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-white/[0.06] ${
+                    selectedMember?.id === member.id ? "bg-accent/10 text-white" : "text-ink-200"
+                  }`}
+                >
+                  <span className="truncate">{member.name}</span>
+                  <span className="font-mono text-[10px] text-ink-500">
+                    @{member.username}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {selectedMember && escalationTargets.some((entry) => entry.id === selectedMember.id) && (
+            <>
+              <textarea
+                className="input mt-3 min-h-[64px] resize-y py-2"
+                placeholder="Reason for escalating (optional, shown in the thread)"
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                maxLength={500}
+              />
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="text-[11px] text-ink-400">
+                  Escalate to <span className="text-white">{selectedMember.name}</span>
+                </span>
+                <button
+                  type="button"
+                  className="btn-primary h-8 px-3 text-xs"
+                  disabled={busy !== null}
+                  onClick={() => run("escalate", { userId: selectedMember.id, reason })}
+                >
+                  {busy === "escalate" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <TrendingUp className="h-3.5 w-3.5" />
+                  )}
+                  Escalate ticket
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost h-8 px-3 text-xs"
+                  disabled={busy !== null}
+                  onClick={() => setSelectedMember(null)}
+                >
+                  Clear
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {panel === "transfer" && (
         <div className="rounded-lg border border-accent/20 bg-accent/[0.05] p-3">
           <p className="text-xs font-medium text-white">Transfer this ticket</p>
@@ -378,6 +504,34 @@ export function TicketActions({
             They are added to the private Discord thread and pinged. Pick a higher-ranked staff
             member when you need help.
           </p>
+          {calledMembers.length > 0 && (
+            <div className="mt-3 space-y-1 rounded-md border border-white/10 bg-ink-900/60 p-2">
+              <p className="px-1 text-[10px] font-medium uppercase tracking-wider text-ink-500">
+                Currently called in
+              </p>
+              {calledMembers.map((member) => (
+                <div
+                  key={member.id}
+                  className="flex items-center justify-between gap-2 rounded px-1 py-1"
+                >
+                  <span className="truncate text-xs text-ink-200">{member.name}</span>
+                  <button
+                    type="button"
+                    className="btn-ghost h-7 px-2 text-[11px] text-red-300 hover:text-red-200"
+                    disabled={busy !== null}
+                    onClick={() => run("remove-call", { userId: member.id })}
+                  >
+                    {busy === "remove-call" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <UserMinus className="h-3.5 w-3.5" />
+                    )}
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           <input
             className="input mt-3 h-9"
             placeholder="Search members by name…"

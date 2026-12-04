@@ -568,12 +568,14 @@ export async function transferTicket(
       claimedBy: target.id,
       claimedByName: target.name,
       claimedByRank: staffRank(target.roles ?? [], config),
+      calledUserIds: (ticket.calledUserIds ?? []).filter((id) => id !== target.id),
       closeRequest: null,
     })) ?? {
       ...ticket,
       claimedBy: target.id,
       claimedByName: target.name,
       claimedByRank: staffRank(target.roles ?? [], config),
+      calledUserIds: (ticket.calledUserIds ?? []).filter((id) => id !== target.id),
       closeRequest: null,
     };
 
@@ -591,6 +593,91 @@ export async function transferTicket(
     "transferred",
     actor.name,
     `Ticket transferred from ${previousClaimerName} to ${target.name} by ${actor.name}.`,
+  );
+  await refreshTicketMessage(config, updated).catch(() => undefined);
+  return updated;
+}
+
+/**
+ * Escalates a claimed ticket to a strictly higher-ranked staff member. Works
+ * like a transfer, but the target must outrank the current claimer and the
+ * hand-over is announced as an escalation with an optional reason.
+ */
+export async function escalateTicket(
+  ticket: TicketRecord,
+  actor: Actor,
+  target: { id: string; name: string; roles?: string[] },
+  config: BotConfig,
+  reason: string,
+): Promise<TicketRecord> {
+  if (ticket.status !== "open") {
+    throw new TicketError("closed", "This ticket is already closed.");
+  }
+  if (!ticket.claimedBy) {
+    throw new TicketError("unclaimed", "This ticket is not claimed yet. Claim it first.");
+  }
+  const isClaimer = ticket.claimedBy === actor.id;
+  const outranksClaimer =
+    staffRank(actor.roles ?? [], config) > (ticket.claimedByRank ?? 0);
+  if (!isClaimer && !outranksClaimer) {
+    throw new TicketError(
+      "permission",
+      `This ticket is claimed by ${ticket.claimedByName ?? "another staff member"}. Only they (or a higher-ranked staff member) can escalate it.`,
+    );
+  }
+  if (target.id === ticket.userId) {
+    throw new TicketError("opener", "The ticket opener cannot be the claimer.");
+  }
+  if (target.id === ticket.claimedBy) {
+    throw new TicketError("claimed", "This ticket is already assigned to that member.");
+  }
+  const targetRank = staffRank(target.roles ?? [], config);
+  if (targetRank <= (ticket.claimedByRank ?? 0)) {
+    throw new TicketError(
+      "target",
+      "Choose a staff member with a higher rank than the current claimer.",
+    );
+  }
+  const trimmedReason = reason.trim().slice(0, 500);
+
+  const store = getStore();
+  const previousClaimer = ticket.claimedBy;
+  const previousClaimerName = ticket.claimedByName ?? "the previous claimer";
+  const updated =
+    (await store.updateTicket(ticket.id, {
+      claimedBy: target.id,
+      claimedByName: target.name,
+      claimedByRank: targetRank,
+      calledUserIds: (ticket.calledUserIds ?? []).filter((id) => id !== target.id),
+      closeRequest: null,
+    })) ?? {
+      ...ticket,
+      claimedBy: target.id,
+      claimedByName: target.name,
+      claimedByRank: targetRank,
+      calledUserIds: (ticket.calledUserIds ?? []).filter((id) => id !== target.id),
+      closeRequest: null,
+    };
+
+  await removeMemberFromThread(ticket.channelId, previousClaimer);
+  await addMemberToThread(ticket.channelId, target.id);
+
+  const safeName = actor.name.replace(/([*_`~|\\])/g, "\\$1");
+  const reasonLine = trimmedReason ? `\n**Reason:** ${trimmedReason}` : "";
+  await sendChannelMessage(ticket.channelId, {
+    content:
+      `🚨 **${safeName}** escalated this ticket from ${previousClaimerName} to <@${target.id}>.${reasonLine}`.slice(
+        0,
+        2000,
+      ),
+    allowed_mentions: { parse: [], users: [target.id] },
+  }).catch((error) => console.error("[tickets] Could not announce the escalation:", error));
+
+  await recordTicketEvent(
+    updated,
+    "escalated",
+    actor.name,
+    `Ticket escalated from ${previousClaimerName} to ${target.name} by ${actor.name}.${trimmedReason ? ` Reason: ${trimmedReason}` : ""}`,
   );
   await refreshTicketMessage(config, updated).catch(() => undefined);
   return updated;
@@ -637,6 +724,64 @@ export async function callTicketMember(
     content: `🔔 **${safeName}** called <@${target.id}> in to help with this ticket.`.slice(0, 2000),
     allowed_mentions: { parse: [], users: [target.id] },
   }).catch((error) => console.error("[tickets] Could not announce the call for help:", error));
+  await recordTicketEvent(
+    updated,
+    "helper-called",
+    actor.name,
+    `${actor.name} called ${target.name} in to help with this ticket.`,
+  );
+  return updated;
+}
+
+/**
+ * Removes a helper that was previously called into the ticket. The claimer (or
+ * a higher-ranked staff member) can remove anyone; a helper may also remove
+ * themselves. The helper loses access to the private thread.
+ */
+export async function removeCalledTicketMember(
+  ticket: TicketRecord,
+  actor: Actor,
+  target: { id: string; name: string },
+  config: BotConfig,
+): Promise<TicketRecord> {
+  if (ticket.status !== "open") {
+    throw new TicketError("closed", "This ticket is already closed.");
+  }
+  if (!ticket.calledUserIds?.includes(target.id)) {
+    throw new TicketError("not-called", "That member is not called into this ticket.");
+  }
+  const isClaimer = ticket.claimedBy === actor.id;
+  const outranksClaimer =
+    staffRank(actor.roles ?? [], config) > (ticket.claimedByRank ?? 0);
+  if (!isClaimer && !outranksClaimer && target.id !== actor.id) {
+    throw new TicketError(
+      "permission",
+      `This ticket is claimed by ${ticket.claimedByName ?? "another staff member"}. Only they (or a higher-ranked staff member) can remove helpers.`,
+    );
+  }
+  const store = getStore();
+  const calledUserIds = (ticket.calledUserIds ?? []).filter((id) => id !== target.id);
+  const updated = (await store.updateTicket(ticket.id, { calledUserIds })) ?? {
+    ...ticket,
+    calledUserIds,
+  };
+  await removeMemberFromThread(ticket.channelId, target.id);
+  const safeName = actor.name.replace(/([*_`~|\\])/g, "\\$1");
+  const self = target.id === actor.id;
+  await sendChannelMessage(ticket.channelId, {
+    content: self
+      ? `👋 **${safeName}** left the ticket.`
+      : `👋 **${safeName}** removed <@${target.id}> from the ticket.`.slice(0, 2000),
+    allowed_mentions: { parse: [], users: self ? [] : [target.id] },
+  }).catch((error) => console.error("[tickets] Could not announce the helper removal:", error));
+  await recordTicketEvent(
+    updated,
+    "helper-removed",
+    actor.name,
+    self
+      ? `${actor.name} left the ticket.`
+      : `${actor.name} removed ${target.name} from the ticket.`,
+  );
   return updated;
 }
 

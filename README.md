@@ -165,7 +165,11 @@ Change the four role lists under **Roles & access** in the config manager or in 
   amber badge in the ticket list and detail page, updates the Discord ticket container, and is
   available as its own **Awaiting user** filter. **Mark active** clears it.
 - **Call for help** adds another member to the private thread and pings them. Called members can
-  reply to the ticket even though they are not the claimer.
+  reply to the ticket even though they are not the claimer. The call panel lists everyone currently
+  called in, with a **Remove** button that takes them back out of the thread.
+- **Escalate** hands a claimed ticket to a strictly higher-ranked staff member. The target becomes
+  the new claimer, the old claimer loses thread access, and the thread announcement can include an
+  escalation reason.
 - **Request close** sends the opener a container with the reason and **Confirm close** / **Keep
   open** buttons. The ticket stays open until the opener confirms. The website conversation shows
   a pending close-request banner and timeline entries for the request, its acceptance or its denial.

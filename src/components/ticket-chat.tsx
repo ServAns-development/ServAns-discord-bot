@@ -12,8 +12,11 @@ import {
   Lock,
   RefreshCw,
   Send,
+  TrendingUp,
   Undo2,
   UserCheck,
+  UserMinus,
+  UserPlus,
   XCircle,
 } from "lucide-react";
 import type { TicketMessage } from "@shared/types";
@@ -108,6 +111,24 @@ function eventAppearance(kind: string): {
     return {
       icon: ArrowRightLeft,
       className: "border-sky-400/20 bg-sky-400/[0.06] text-sky-200",
+    };
+  }
+  if (kind === "escalated") {
+    return {
+      icon: TrendingUp,
+      className: "border-red-400/20 bg-red-400/[0.06] text-red-200",
+    };
+  }
+  if (kind === "helper-called") {
+    return {
+      icon: UserPlus,
+      className: "border-sky-400/20 bg-sky-400/[0.06] text-sky-200",
+    };
+  }
+  if (kind === "helper-removed") {
+    return {
+      icon: UserMinus,
+      className: "border-white/10 bg-white/[0.04] text-ink-300",
     };
   }
   if (kind === "awaiting-user") {

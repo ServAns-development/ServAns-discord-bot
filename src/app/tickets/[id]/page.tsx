@@ -211,7 +211,12 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 status={ticket.status}
                 claimedBy={ticket.claimedBy}
                 claimedByName={ticket.claimedByName}
+                claimedByRank={ticket.claimedByRank ?? 0}
                 awaitingUser={ticket.awaitingUser ?? false}
+                calledMembers={calledUserIds.map((id) => ({
+                  id,
+                  name: mentionNames[id] ?? "Staff",
+                }))}
                 currentUserId={user.id}
                 canClaim={staff}
                 canClose={canClose}

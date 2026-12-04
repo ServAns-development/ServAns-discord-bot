@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { readConfig } from "@shared/config";
 import { getStore } from "@shared/store";
+import { recordAudit } from "@shared/audit";
 import { apiUser, jsonError, readJson } from "@/lib/api";
 
 export const runtime = "nodejs";
@@ -42,5 +43,25 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!updated) {
     return jsonError("Ticket not found", 404);
   }
+  const previous = ticket.tags ?? [];
+  const added = tagIds.filter((id) => !previous.includes(id));
+  const removed = previous.filter((id) => !tagIds.includes(id));
+  const labelFor = (id: string) =>
+    config.tickets.tags.find((tag) => tag.id === id)?.label ?? id;
+  const changes = [
+    ...added.map((id) => `+${labelFor(id)}`),
+    ...removed.map((id) => `-${labelFor(id)}`),
+  ];
+  await recordAudit({
+    actor: { id: user.id, name: user.displayName },
+    action: "ticket.tags",
+    summary: `${user.displayName} updated tags on ticket #${String(ticket.number).padStart(4, "0")}${
+      changes.length ? ` (${changes.join(", ")})` : ""
+    }.`,
+    targetType: "ticket",
+    targetId: ticket.id,
+    targetLabel: `#${String(ticket.number).padStart(4, "0")} · ${ticket.username}`,
+    metadata: { tags: tagIds.join(", ") || null },
+  });
   return NextResponse.json({ ticket: updated });
 }

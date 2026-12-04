@@ -200,6 +200,47 @@ export type TicketEvent = {
   actorName: string;
 };
 
+/**
+ * Staff actions recorded in the site-wide audit log. Ticket timeline events
+ * cover a single conversation; the audit trail also captures configuration,
+ * panel and changelog changes made from the dashboard.
+ */
+export type AuditAction =
+  | "ticket.claim"
+  | "ticket.unclaim"
+  | "ticket.transfer"
+  | "ticket.escalate"
+  | "ticket.call"
+  | "ticket.remove-call"
+  | "ticket.awaiting"
+  | "ticket.tags"
+  | "ticket.close-request"
+  | "ticket.close"
+  | "config.save"
+  | "panel.publish"
+  | "panel.send"
+  | "changelog.send";
+
+export type AuditTargetType = "ticket" | "config" | "panel" | "changelog";
+
+/** An immutable record of who did what, and when, on the dashboard. */
+export type AuditEntry = {
+  id: string;
+  at: number;
+  actorId: string;
+  actorName: string;
+  action: AuditAction;
+  /** Human-readable one-line description shown in the audit log. */
+  summary: string;
+  targetType: AuditTargetType;
+  /** Ticket id, panel name, channel id, etc. */
+  targetId?: string;
+  /** Display label for the target (ticket number, channel, config section). */
+  targetLabel?: string;
+  /** Optional structured detail for the expanded view. */
+  metadata?: Record<string, string | number | boolean | null>;
+};
+
 export type TicketMessage = {
   id: string;
   ticketId: string;

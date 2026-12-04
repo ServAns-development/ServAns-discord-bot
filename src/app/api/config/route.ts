@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { readConfig, writeConfig } from "@shared/config";
+import { recordAudit } from "@shared/audit";
 import { apiUser, jsonError, readJson } from "@/lib/api";
 
 export const runtime = "nodejs";
@@ -30,6 +31,13 @@ export async function PATCH(request: Request) {
   }
   try {
     const config = await writeConfig(body.config);
+    await recordAudit({
+      actor: { id: user.id, name: user.displayName },
+      action: "config.save",
+      summary: `${user.displayName} saved the bot configuration.`,
+      targetType: "config",
+      targetLabel: "Configuration",
+    });
     return NextResponse.json({ ok: true, config });
   } catch (error) {
     console.error("[api] Could not save the configuration:", error);

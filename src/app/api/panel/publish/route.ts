@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { readConfig, writeConfig } from "@shared/config";
+import { recordAudit } from "@shared/audit";
 import { DiscordApiError } from "@shared/discord";
 import { publishPanel, TicketError } from "@shared/tickets";
 import { apiUser, jsonError, readJson } from "@/lib/api";
@@ -22,6 +23,15 @@ export async function POST(request: Request) {
     const saved = await writeConfig({
       ...config,
       panel: { ...config.panel, messageId: result.messageId },
+    });
+    await recordAudit({
+      actor: { id: user.id, name: user.displayName },
+      action: "panel.publish",
+      summary: `${user.displayName} ${result.edited ? "updated" : "published"} the ticket panel.`,
+      targetType: "panel",
+      targetId: result.channelId,
+      targetLabel: `Panel · channel ${result.channelId}`,
+      metadata: { messageId: result.messageId, edited: result.edited },
     });
     return NextResponse.json({ ok: true, ...result, config: saved });
   } catch (error) {

@@ -27,6 +27,7 @@ import {
   renderTranscriptComponents,
 } from "./panel";
 import { buildTranscriptHtml } from "./transcript";
+import { recordAudit } from "./audit";
 
 export type Actor = {
   id: string;
@@ -408,6 +409,14 @@ export async function claimTicket(
   await announceClaim(ticket.channelId, actor.name);
   await recordTicketEvent(updated, "claimed", actor.name, `Ticket claimed by ${actor.name}.`);
   await refreshTicketMessage(config, updated).catch(() => undefined);
+  await recordAudit({
+    actor,
+    action: "ticket.claim",
+    summary: `${actor.name} claimed ticket #${String(ticket.number).padStart(4, "0")}.`,
+    targetType: "ticket",
+    targetId: ticket.id,
+    targetLabel: `#${String(ticket.number).padStart(4, "0")} · ${ticket.username}`,
+  });
   return updated;
 }
 
@@ -480,6 +489,14 @@ export async function unclaimTicket(
     `Claim released by ${actor.name}. The ticket is unclaimed again.`,
   );
   await refreshTicketMessage(config, updated).catch(() => undefined);
+  await recordAudit({
+    actor,
+    action: "ticket.unclaim",
+    summary: `${actor.name} released the claim on ticket #${String(ticket.number).padStart(4, "0")}.`,
+    targetType: "ticket",
+    targetId: ticket.id,
+    targetLabel: `#${String(ticket.number).padStart(4, "0")} · ${ticket.username}`,
+  });
   return updated;
 }
 
@@ -521,6 +538,17 @@ export async function setTicketAwaitingUser(
       : `${actor.name} marked the ticket as active again.`,
   );
   await refreshTicketMessage(config, updated).catch(() => undefined);
+  await recordAudit({
+    actor,
+    action: "ticket.awaiting",
+    summary: `${actor.name} marked ticket #${String(ticket.number).padStart(4, "0")} as ${
+      awaiting ? "awaiting user" : "awaiting staff"
+    }.`,
+    targetType: "ticket",
+    targetId: ticket.id,
+    targetLabel: `#${String(ticket.number).padStart(4, "0")} · ${ticket.username}`,
+    metadata: { awaiting },
+  });
   return updated;
 }
 
@@ -595,6 +623,15 @@ export async function transferTicket(
     `Ticket transferred from ${previousClaimerName} to ${target.name} by ${actor.name}.`,
   );
   await refreshTicketMessage(config, updated).catch(() => undefined);
+  await recordAudit({
+    actor,
+    action: "ticket.transfer",
+    summary: `${actor.name} transferred ticket #${String(ticket.number).padStart(4, "0")} from ${previousClaimerName} to ${target.name}.`,
+    targetType: "ticket",
+    targetId: ticket.id,
+    targetLabel: `#${String(ticket.number).padStart(4, "0")} · ${ticket.username}`,
+    metadata: { from: previousClaimerName, to: target.name },
+  });
   return updated;
 }
 
@@ -680,6 +717,19 @@ export async function escalateTicket(
     `Ticket escalated from ${previousClaimerName} to ${target.name} by ${actor.name}.${trimmedReason ? ` Reason: ${trimmedReason}` : ""}`,
   );
   await refreshTicketMessage(config, updated).catch(() => undefined);
+  await recordAudit({
+    actor,
+    action: "ticket.escalate",
+    summary: `${actor.name} escalated ticket #${String(ticket.number).padStart(4, "0")} from ${previousClaimerName} to ${target.name}.`,
+    targetType: "ticket",
+    targetId: ticket.id,
+    targetLabel: `#${String(ticket.number).padStart(4, "0")} · ${ticket.username}`,
+    metadata: {
+      from: previousClaimerName,
+      to: target.name,
+      reason: trimmedReason || null,
+    },
+  });
   return updated;
 }
 
@@ -730,6 +780,15 @@ export async function callTicketMember(
     actor.name,
     `${actor.name} called ${target.name} in to help with this ticket.`,
   );
+  await recordAudit({
+    actor,
+    action: "ticket.call",
+    summary: `${actor.name} called ${target.name} in to ticket #${String(ticket.number).padStart(4, "0")}.`,
+    targetType: "ticket",
+    targetId: ticket.id,
+    targetLabel: `#${String(ticket.number).padStart(4, "0")} · ${ticket.username}`,
+    metadata: { helper: target.name, helperId: target.id },
+  });
   return updated;
 }
 
@@ -782,6 +841,17 @@ export async function removeCalledTicketMember(
       ? `${actor.name} left the ticket.`
       : `${actor.name} removed ${target.name} from the ticket.`,
   );
+  await recordAudit({
+    actor,
+    action: "ticket.remove-call",
+    summary: self
+      ? `${actor.name} left ticket #${String(ticket.number).padStart(4, "0")}.`
+      : `${actor.name} removed ${target.name} from ticket #${String(ticket.number).padStart(4, "0")}.`,
+    targetType: "ticket",
+    targetId: ticket.id,
+    targetLabel: `#${String(ticket.number).padStart(4, "0")} · ${ticket.username}`,
+    metadata: { helper: target.name, helperId: target.id, self },
+  });
   return updated;
 }
 
@@ -830,6 +900,15 @@ export async function requestTicketClose(
     components: renderCloseRequestComponents(config, updated),
     allowed_mentions: { parse: [], users: [ticket.userId] },
   }).catch((error) => console.error("[tickets] Could not send the close request:", error));
+  await recordAudit({
+    actor,
+    action: "ticket.close-request",
+    summary: `${actor.name} requested to close ticket #${String(ticket.number).padStart(4, "0")}.`,
+    targetType: "ticket",
+    targetId: ticket.id,
+    targetLabel: `#${String(ticket.number).padStart(4, "0")} · ${ticket.username}`,
+    metadata: { reason: trimmed },
+  });
   return updated;
 }
 
@@ -930,6 +1009,16 @@ export async function closeTicket(input: CloseTicketInput): Promise<TicketRecord
       console.error("[tickets] Could not delete the ticket thread:", error);
     }
   }
+
+  await recordAudit({
+    actor,
+    action: "ticket.close",
+    summary: `${actor.name} closed ticket #${String(ticket.number).padStart(4, "0")}.`,
+    targetType: "ticket",
+    targetId: ticket.id,
+    targetLabel: `#${String(ticket.number).padStart(4, "0")} · ${ticket.username}`,
+    metadata: { reason: closing.closeReason },
+  });
 
   return updated;
 }

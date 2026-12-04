@@ -11,6 +11,7 @@ import {
   LogOut,
   Megaphone,
   MessageCircle,
+  ScrollText,
   Settings2,
   ShieldCheck,
 } from "lucide-react";
@@ -120,6 +121,14 @@ export function AppSidebar({
         )}
         {canViewStats && (
           <NavLink href="/tickets/stats" label="Statistics" icon={BarChart3} active={pathname.startsWith("/tickets/stats")} />
+        )}
+        {canEdit && (
+          <NavLink
+            href="/audit"
+            label="Audit log"
+            icon={ScrollText}
+            active={pathname.startsWith("/audit")}
+          />
         )}
         {canEdit && (
           <NavLink

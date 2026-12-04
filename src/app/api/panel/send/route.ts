@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { normalizeConfig, readConfig } from "@shared/config";
+import { recordAudit } from "@shared/audit";
 import { DiscordApiError, sendChannelMessage } from "@shared/discord";
 import { MESSAGE_FLAG_COMPONENTS_V2, renderPanelComponents } from "@shared/panel";
 import { apiUser, jsonError, readJson } from "@/lib/api";
@@ -33,6 +34,15 @@ export async function POST(request: Request) {
       flags: MESSAGE_FLAG_COMPONENTS_V2,
       components: renderPanelComponents(config),
       allowed_mentions: { parse: [] },
+    });
+    await recordAudit({
+      actor: { id: user.id, name: user.displayName },
+      action: "panel.send",
+      summary: `${user.displayName} sent a container to channel ${channelId}.`,
+      targetType: "panel",
+      targetId: channelId,
+      targetLabel: `Container · channel ${channelId}`,
+      metadata: { messageId: message.id },
     });
     return NextResponse.json({ ok: true, messageId: message.id, channelId });
   } catch (error) {

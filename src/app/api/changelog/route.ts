@@ -8,6 +8,7 @@ import {
   type ChangelogEntry,
 } from "@shared/changelog";
 import { readConfig } from "@shared/config";
+import { recordAudit } from "@shared/audit";
 import { DiscordApiError, sendChannelMessage } from "@shared/discord";
 import { MESSAGE_FLAG_COMPONENTS_V2 } from "@shared/panel";
 import type { ChangelogTarget } from "@shared/types";
@@ -69,6 +70,15 @@ export async function POST(request: Request) {
         parse: [],
         roles: changelogPingRoleIds(config, target),
       },
+    });
+    await recordAudit({
+      actor: { id: user.id, name: user.displayName },
+      action: "changelog.send",
+      summary: `${user.displayName} sent a ${target} changelog for ${date}.`,
+      targetType: "changelog",
+      targetId: channelId,
+      targetLabel: `${target === "premium" ? "Premium" : "Standard"} changelog · ${date}`,
+      metadata: { entries: entries.length, messageId: message.id },
     });
     return NextResponse.json({
       ok: true,

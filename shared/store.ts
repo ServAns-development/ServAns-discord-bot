@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { TicketMessage, TicketRecord, TicketStatus } from "./types";
+import type { AuditEntry, TicketMessage, TicketRecord, TicketStatus } from "./types";
 import { getMongoDb } from "./mongo";
 
 export type TicketFilter = {
@@ -10,6 +10,18 @@ export type TicketFilter = {
 };
 
 export type TicketPageOptions = TicketFilter & {
+  limit: number;
+  offset: number;
+};
+
+export type AuditFilter = {
+  actorId?: string;
+  action?: string;
+  /** Free-text match against the actor, summary and target label. */
+  query?: string;
+};
+
+export type AuditPageOptions = AuditFilter & {
   limit: number;
   offset: number;
 };
@@ -38,6 +50,9 @@ export type TicketStore = {
   countUnreadTickets(userId: string): Promise<number>;
   setTranscript(id: string, html: string): Promise<void>;
   getTranscript(id: string): Promise<string | null>;
+  insertAudit(entry: AuditEntry): Promise<void>;
+  listAudit(options: AuditPageOptions): Promise<AuditEntry[]>;
+  countAudit(filter?: AuditFilter): Promise<number>;
 };
 
 /**
@@ -66,6 +81,28 @@ function matchesFilter(ticket: TicketRecord, filter: TicketFilter): boolean {
   return true;
 }
 
+function matchesAuditFilter(entry: AuditEntry, filter: AuditFilter): boolean {
+  if (filter.actorId && entry.actorId !== filter.actorId) return false;
+  if (filter.action && entry.action !== filter.action) return false;
+  if (filter.query) {
+    const needle = filter.query.toLowerCase();
+    const haystack = [
+      entry.actorName,
+      entry.summary,
+      entry.targetLabel ?? "",
+      entry.targetId ?? "",
+    ]
+      .join(" ")
+      .toLowerCase();
+    if (!haystack.includes(needle)) return false;
+  }
+  return true;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function dataDir(): string {
   return path.resolve(/* turbopackIgnore: true */ process.cwd(), process.env.DATA_DIR?.trim() || "data");
 }
@@ -75,6 +112,7 @@ type FileData = {
   counters: Record<string, number>;
   messages: TicketMessage[];
   reads: TicketReadState[];
+  audit: AuditEntry[];
 };
 
 class FileStore implements TicketStore {
@@ -96,13 +134,14 @@ class FileStore implements TicketStore {
         counters: parsed.counters && typeof parsed.counters === "object" ? parsed.counters : {},
         messages: Array.isArray(parsed.messages) ? parsed.messages : [],
         reads: Array.isArray(parsed.reads) ? parsed.reads : [],
+        audit: Array.isArray(parsed.audit) ? parsed.audit : [],
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        return { tickets: [], counters: {}, messages: [], reads: [] };
+        return { tickets: [], counters: {}, messages: [], reads: [], audit: [] };
       }
       console.error("[store] Could not read tickets.json:", error);
-      return { tickets: [], counters: {}, messages: [], reads: [] };
+      return { tickets: [], counters: {}, messages: [], reads: [], audit: [] };
     }
   }
 
@@ -295,6 +334,31 @@ class FileStore implements TicketStore {
       throw error;
     }
   }
+
+  async insertAudit(entry: AuditEntry): Promise<void> {
+    await this.withLock(async () => {
+      const data = await this.readData();
+      data.audit = data.audit.filter((row) => row.id !== entry.id);
+      data.audit.unshift({ ...entry });
+      // Keep the local store bounded; the Mongo store is the long-term log.
+      data.audit = data.audit.slice(0, 5000);
+      await this.writeData(data);
+    });
+  }
+
+  async listAudit({ limit, offset, ...filter }: AuditPageOptions): Promise<AuditEntry[]> {
+    const data = await this.readData();
+    return data.audit
+      .filter((entry) => matchesAuditFilter(entry, filter))
+      .sort((a, b) => b.at - a.at)
+      .slice(offset, offset + limit)
+      .map((entry) => structuredClone(entry));
+  }
+
+  async countAudit(filter: AuditFilter = {}): Promise<number> {
+    const data = await this.readData();
+    return data.audit.filter((entry) => matchesAuditFilter(entry, filter)).length;
+  }
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -316,6 +380,10 @@ class MongoStore implements TicketStore {
       db.collection("ticket_messages").createIndex({ ticketId: 1, createdAt: 1 }),
       db.collection("ticket_reads").createIndex({ ticketId: 1, userId: 1 }, { unique: true }),
       db.collection("ticket_reads").createIndex({ userId: 1, lastReadAt: 1 }),
+      db.collection("audit_log").createIndex({ id: 1 }, { unique: true }),
+      db.collection("audit_log").createIndex({ at: -1 }),
+      db.collection("audit_log").createIndex({ actorId: 1, at: -1 }),
+      db.collection("audit_log").createIndex({ action: 1, at: -1 }),
     ]);
   }
 
@@ -460,6 +528,43 @@ class MongoStore implements TicketStore {
     const db = await this.db();
     const row = await db.collection("transcripts").findOne({ _id: id });
     return row && typeof row.html === "string" ? row.html : null;
+  }
+
+  private auditQuery({ actorId, action, query }: AuditFilter): Record<string, unknown> {
+    const filter: Record<string, unknown> = {};
+    if (actorId) filter.actorId = actorId;
+    if (action) filter.action = action;
+    if (query) {
+      const pattern = { $regex: escapeRegex(query), $options: "i" };
+      filter.$or = [
+        { actorName: pattern },
+        { summary: pattern },
+        { targetLabel: pattern },
+        { targetId: pattern },
+      ];
+    }
+    return filter;
+  }
+
+  async insertAudit(entry: AuditEntry): Promise<void> {
+    const db = await this.db();
+    await db.collection("audit_log").insertOne({ ...entry, _id: entry.id });
+  }
+
+  async listAudit({ limit, offset, ...filter }: AuditPageOptions): Promise<AuditEntry[]> {
+    const db = await this.db();
+    return (await db
+      .collection("audit_log")
+      .find(this.auditQuery(filter), { projection: { _id: 0 } })
+      .sort({ at: -1 })
+      .skip(offset)
+      .limit(limit)
+      .toArray()) as AuditEntry[];
+  }
+
+  async countAudit(filter: AuditFilter = {}): Promise<number> {
+    const db = await this.db();
+    return db.collection("audit_log").countDocuments(this.auditQuery(filter));
   }
 }
 

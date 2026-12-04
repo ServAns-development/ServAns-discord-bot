@@ -22,6 +22,7 @@ dashboard — no code changes, no restart.
 | Welcome | A Components V2 welcome container posted when a member joins |
 | Dashboard | `/tickets` inbox for staff and “My tickets” for members |
 | Statistics | `/tickets/stats` for admins/CEOs: volume, response times, categories, most handled |
+| Audit log | `/audit` for admins/CEOs: every staff action, filterable and paginated |
 | Container editor | `/editor` for admins/CEOs: panel channel, container blocks, image uploads, welcome |
 | Config manager | `/config` for admins/CEOs: categories, tags, snippets, roles, channels and ticket behaviour |
 | Changelog | `/changelog` for admins/CEOs: post regular or premium changelog containers and ping the matching role |
@@ -215,6 +216,16 @@ and the close reason. The list is paginated (15 per page) and only that page is 
 database. Open one to read it in the dashboard or download the HTML. The opener can also download
 their own ticket transcript; internal staff notes are removed from that copy. Transcripts are rebuilt
 from the stored conversation on view, so older tickets pick up newly added metadata like tags.
+
+### Audit log
+
+`/audit` is a site-wide trail of staff actions, visible to administrators and CEOs. It records who
+did what and when: ticket claims, claim releases, transfers, escalations, called-in helpers and
+their removal, awaiting-user toggles, tag changes, close requests and closes, configuration saves,
+container publishes/sends, and changelogs. Entries are written to the `audit_log` collection in
+MongoDB (or the local JSON store), are filterable by action and free-text search, and are paginated
+25 per page. Ticket actions link straight to the conversation. Audit writes never block the action
+they describe — a logging failure is reported to the server console only.
 
 ---
 

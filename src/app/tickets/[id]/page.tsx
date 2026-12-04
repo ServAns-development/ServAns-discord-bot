@@ -197,12 +197,12 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                   awaitingUser={ticket.awaitingUser}
                 />
               </div>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+              <h1 className="mt-1 text-xl font-semibold tracking-tight text-white sm:text-2xl">
                 {ticket.categoryLabel}
               </h1>
               <p className="mt-1 text-sm text-ink-400">
                 Opened by <span className="text-ink-200">{ticket.username}</span> ·{" "}
-                <span className="font-mono text-xs">{ticket.userId}</span>
+                <span className="break-all font-mono text-xs">{ticket.userId}</span>
               </p>
             </div>
             {ticket.status === "open" && (staff || config.tickets.allowUserClose) && (
@@ -262,7 +262,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                   title="Ticket transcript"
                   srcDoc={transcript}
                   sandbox="allow-popups allow-popups-to-escape-sandbox"
-                  className="h-[640px] w-full border-0 bg-black"
+                  className="h-[65vh] min-h-[360px] w-full border-0 bg-black sm:h-[640px]"
                 />
               </div>
             ) : (
@@ -337,7 +337,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 {messages.length > 0 ? messages.length : "None yet"}
               </DetailRow>
               <DetailRow icon={Hash} label="Thread">
-                <span className="font-mono text-[10px] text-ink-400">{ticket.channelId}</span>
+                <span className="break-all font-mono text-[10px] text-ink-400">{ticket.channelId}</span>
               </DetailRow>
             </div>
 

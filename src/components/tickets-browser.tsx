@@ -317,10 +317,7 @@ export function TicketsBrowser({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <span className="truncate text-xs text-ink-300">{ticket.username}</span>
-                      <span className="ml-2 font-mono text-[10px] text-ink-600 lg:hidden">
-                        {ticket.userId}
-                      </span>
+                      <span className="block truncate text-xs text-ink-300">{ticket.username}</span>
                     </div>
                     <span className="truncate text-xs text-ink-400">
                       {ticket.claimedByName || <span className="text-ink-600">Unclaimed</span>}

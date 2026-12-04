@@ -187,7 +187,7 @@ export default async function StatsPage() {
                 {stats.byStaff.map((entry, index) => (
                   <div
                     key={entry.id}
-                    className="grid grid-cols-[36px_minmax(0,1fr)_repeat(3,72px)] items-center gap-3 px-5 py-3 sm:grid-cols-[48px_minmax(0,1fr)_100px_100px_100px]"
+                    className="grid grid-cols-[28px_minmax(0,1fr)_repeat(3,56px)] items-center gap-2 px-4 py-3 sm:grid-cols-[48px_minmax(0,1fr)_100px_100px_100px] sm:gap-3 sm:px-5"
                   >
                     <span
                       className={`font-mono text-xs ${

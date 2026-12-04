@@ -36,8 +36,15 @@ export async function AppShell({
         unreadCount={unreadCount}
       />
       <div className="min-w-0">
-        <MobileBar user={shellUser} unreadCount={unreadCount} />
-        <main className="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
+        <MobileBar
+          user={shellUser}
+          canEdit={user.access.canEdit}
+          canViewStats={user.access.canViewStats}
+          isStaff={user.access.canUseTickets}
+          storeKind={storeKindLabel()}
+          unreadCount={unreadCount}
+        />
+        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
           {children}
           <Copyright className="mt-10 border-t border-white/[0.06] pt-5" />
         </main>

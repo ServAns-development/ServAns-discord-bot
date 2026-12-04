@@ -36,6 +36,13 @@ export type TicketTag = {
   color: string;
 };
 
+/** A reusable staff reply that can be inserted into the ticket composer. */
+export type TicketSnippet = {
+  id: string;
+  label: string;
+  content: string;
+};
+
 export type PanelConfig = {
   accentColor: string;
   /** Discord message id last published, so Publish updates instead of reposting. */
@@ -81,6 +88,8 @@ export type TicketsConfig = {
   categories: TicketCategory[];
   /** Premade tags staff can attach to a ticket. */
   tags: TicketTag[];
+  /** Canned responses staff can insert into the reply composer. */
+  snippets: TicketSnippet[];
 };
 
 export type ChangelogTarget = "standard" | "premium";
@@ -321,6 +330,7 @@ export const DEFAULT_CONFIG: BotConfig = {
       { id: "feature-request", label: "Feature request", color: "#3291ff" },
       { id: "follow-up", label: "Follow up", color: "#949ba4" },
     ],
+    snippets: [],
   },
   panel: {
     accentColor: "#3291ff",

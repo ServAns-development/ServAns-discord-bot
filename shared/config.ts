@@ -6,11 +6,13 @@ import {
   type BotConfig,
   type PanelBlock,
   type TicketCategory,
+  type TicketSnippet,
   type TicketTag,
 } from "./types";
 
 const MAX_CATEGORIES = 20;
 const MAX_TAGS = 30;
+const MAX_SNIPPETS = 50;
 const MAX_BLOCKS = 20;
 const TAG_COLORS = ["#3291ff", "#23a55a", "#f0b232", "#ed4245", "#eb459e", "#9b59b6"];
 const CONFIG_COLLECTION = "config";
@@ -105,6 +107,26 @@ function normalizeTag(input: unknown, index: number, usedIds: Set<string>): Tick
     id,
     label: text(raw.label, `Tag ${index + 1}`).trim().slice(0, 40) || `Tag ${index + 1}`,
     color: color(raw.color, TAG_COLORS[index % TAG_COLORS.length]),
+  };
+}
+
+function normalizeSnippet(
+  input: unknown,
+  index: number,
+  usedIds: Set<string>,
+): TicketSnippet {
+  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  let id = slug(raw.id ?? raw.label, `snippet-${index + 1}`);
+  if (usedIds.has(id)) {
+    id = `${id}-${index + 1}`.slice(0, 40);
+  }
+  usedIds.add(id);
+  return {
+    id,
+    label:
+      text(raw.label, `Snippet ${index + 1}`).trim().slice(0, 60) ||
+      `Snippet ${index + 1}`,
+    content: text(raw.content).slice(0, 2000),
   };
 }
 
@@ -204,6 +226,13 @@ export function normalizeConfig(input: unknown): BotConfig {
     .slice(0, MAX_TAGS)
     .map((entry, index) => normalizeTag(entry, index, usedTagIds));
 
+  const usedSnippetIds = new Set<string>();
+  const snippets = (
+    Array.isArray(rawTickets.snippets) ? rawTickets.snippets : fallback.tickets.snippets
+  )
+    .slice(0, MAX_SNIPPETS)
+    .map((entry, index) => normalizeSnippet(entry, index, usedSnippetIds));
+
   const blocks = normalizeBlocks(rawPanel.blocks, fallback.panel.blocks);
   if (blocks.length === 0) {
     blocks.push({ type: "text", content: "## Support" }, {
@@ -255,6 +284,7 @@ export function normalizeConfig(input: unknown): BotConfig {
       allowUserClose: rawTickets.allowUserClose !== false,
       categories,
       tags,
+      snippets,
     },
     panel: {
       accentColor: color(rawPanel.accentColor, fallback.panel.accentColor),

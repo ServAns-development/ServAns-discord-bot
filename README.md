@@ -23,7 +23,7 @@ dashboard — no code changes, no restart.
 | Dashboard | `/tickets` inbox for staff and “My tickets” for members |
 | Statistics | `/tickets/stats` for admins/CEOs: volume, response times, categories, most handled |
 | Container editor | `/editor` for admins/CEOs: panel channel, container blocks, image uploads, welcome |
-| Config manager | `/config` for admins/CEOs: categories, tags, roles, channels and ticket behaviour |
+| Config manager | `/config` for admins/CEOs: categories, tags, snippets, roles, channels and ticket behaviour |
 | Changelog | `/changelog` for admins/CEOs: post regular or premium changelog containers and ping the matching role |
 | Access | Live Discord role checks; admins/CEOs everything, moderators handle tickets, members see their own |
 | Storage | MongoDB for configuration, tickets, messages, transcripts and uploaded images |
@@ -188,6 +188,8 @@ Change the four role lists under **Roles & access** in the config manager or in 
   does not claim the ticket or stop the first-response timer.
 - Tags are multi-select: staff can attach up to eight to a ticket, and the Tickets list tag filter
   accepts multiple tags at once (a ticket matches any selected tag).
+- **Canned responses** are saved replies managed in the config manager. Staff open **Canned
+  responses** in the ticket composer and insert one into the message box, then edit before sending.
 - `maxOpenPerUser` limits how many open tickets one user can have.
 - `allowUserClose` lets the ticket opener close their own ticket from the website.
 
@@ -260,6 +262,8 @@ to store the configuration in MongoDB.
 - **Tags** — premade ticket tags with a label, id and colour. Staff attach up to eight of these to a
   ticket; tags show in the Tickets list and on the ticket page, and the list can be filtered by one
   or more tags.
+- **Snippets** — canned responses with a label and message body. Staff insert them from the ticket
+  composer; the text is editable before sending.
 - **Roles & access** — the four role lists.
 
 Both pages read and write the same MongoDB configuration, so saving in one is immediately visible in

@@ -240,6 +240,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 channelNames={channelNames}
                 closeRequest={ticket.closeRequest}
                 canNote={staff && ticket.userId !== user.id}
+                snippets={staff ? config.tickets.snippets : []}
               />
             ) : transcript ? (
               <div className="card overflow-hidden">

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRightLeft,
   BellRing,
+  BookOpen,
   Check,
   Hash,
   Hourglass,
@@ -19,7 +20,7 @@ import {
   UserPlus,
   XCircle,
 } from "lucide-react";
-import type { TicketMessage } from "@shared/types";
+import type { TicketMessage, TicketSnippet } from "@shared/types";
 
 export type ChatMember = {
   id: string;
@@ -228,6 +229,7 @@ export function TicketChat({
   channelNames = {},
   closeRequest = null,
   canNote = false,
+  snippets = [],
 }: {
   ticketId: string;
   messages: TicketMessage[];
@@ -240,6 +242,8 @@ export function TicketChat({
   closeRequest?: { reason: string; requestedByName: string } | null;
   /** Staff can leave internal notes even when they cannot reply publicly. */
   canNote?: boolean;
+  /** Canned responses offered in the composer. */
+  snippets?: TicketSnippet[];
 }) {
   const router = useRouter();
   const [content, setContent] = useState("");
@@ -248,6 +252,7 @@ export function TicketChat({
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const [picker, setPicker] = useState<PickerState | null>(null);
+  const [snippetOpen, setSnippetOpen] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const participantsRef = useRef(participants);
@@ -343,6 +348,24 @@ export function TicketChat({
       window.clearTimeout(timer);
     };
   }, [pickerKind, pickerQuery]);
+
+  function insertSnippet(snippet: TicketSnippet) {
+    const text = snippet.content.trim();
+    if (!text) {
+      setSnippetOpen(false);
+      return;
+    }
+    const separator = content.trim() ? (content.endsWith("\n") ? "" : "\n") : "";
+    const next = `${content}${separator}${text}`.slice(0, 2000);
+    setContent(next);
+    setSnippetOpen(false);
+    window.requestAnimationFrame(() => {
+      const element = textareaRef.current;
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(next.length, next.length);
+    });
+  }
 
   async function send() {
     if (!content.trim() || sending) return;
@@ -733,7 +756,55 @@ export function TicketChat({
             />
           </div>
           <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] text-ink-600">{content.length}/2000</span>
+            <div className="flex min-w-0 items-center gap-2">
+              {snippets.length > 0 && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    className="btn-ghost h-7 px-2 text-[11px]"
+                    onClick={() => setSnippetOpen((open) => !open)}
+                    aria-haspopup="true"
+                    aria-expanded={snippetOpen}
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    Canned responses
+                  </button>
+                  {snippetOpen && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Close canned responses"
+                        className="fixed inset-0 z-10 cursor-default"
+                        onClick={() => setSnippetOpen(false)}
+                      />
+                      <div className="absolute bottom-full left-0 z-20 mb-1 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-white/10 bg-ink-900 shadow-2xl">
+                        <p className="border-b border-white/[0.07] px-3 py-2 text-[10px] font-medium uppercase tracking-wider text-ink-500">
+                          Insert a canned response
+                        </p>
+                        <div className="max-h-64 overflow-y-auto p-1">
+                          {snippets.map((snippet) => (
+                            <button
+                              key={snippet.id}
+                              type="button"
+                              onClick={() => insertSnippet(snippet)}
+                              className="block w-full rounded px-2 py-2 text-left transition-colors hover:bg-white/[0.06]"
+                            >
+                              <span className="block truncate text-xs font-medium text-ink-200">
+                                {snippet.label}
+                              </span>
+                              <span className="mt-0.5 block truncate text-[10px] text-ink-500">
+                                {snippet.content.trim() || "Empty snippet"}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+              <span className="font-mono text-[10px] text-ink-600">{content.length}/2000</span>
+            </div>
             <button
               type="button"
               onClick={() => void send()}

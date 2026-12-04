@@ -8,6 +8,7 @@ import {
   LayoutTemplate,
   ListChecks,
   Loader2,
+  MessageSquare,
   PartyPopper,
   Save,
   Send,
@@ -22,9 +23,18 @@ import { ChannelSelect, Field, RolePicker, Toggle, type ChannelOption, type Role
 import { PanelEditor } from "./panel-editor";
 import { CategoriesEditor } from "./categories-editor";
 import { TagsEditor } from "./tags-editor";
+import { SnippetsEditor } from "./snippets-editor";
 import { WelcomeEditor } from "./welcome-editor";
 
-type Tab = "create" | "tickets" | "welcome" | "categories" | "tags" | "general" | "roles";
+type Tab =
+  | "create"
+  | "tickets"
+  | "welcome"
+  | "categories"
+  | "tags"
+  | "snippets"
+  | "general"
+  | "roles";
 
 export type EditorMode = "containers" | "config";
 
@@ -34,13 +44,14 @@ const TABS: { id: Tab; label: string; icon: typeof LayoutTemplate }[] = [
   { id: "welcome", label: "Welcome", icon: PartyPopper },
   { id: "categories", label: "Categories", icon: ListChecks },
   { id: "tags", label: "Tags", icon: Tags },
+  { id: "snippets", label: "Snippets", icon: MessageSquare },
   { id: "general", label: "General", icon: Settings2 },
   { id: "roles", label: "Roles & access", icon: ShieldCheck },
 ];
 
 const TAB_GROUPS: Record<EditorMode, Tab[]> = {
   containers: ["create", "tickets", "welcome"],
-  config: ["general", "categories", "tags", "roles"],
+  config: ["general", "categories", "tags", "snippets", "roles"],
 };
 
 type Notice = { tone: "ok" | "error"; text: string } | null;
@@ -283,6 +294,8 @@ export function EditorWorkspace({
       )}
 
       {tab === "tags" && <TagsEditor config={config} onChange={setConfig} />}
+
+      {tab === "snippets" && <SnippetsEditor config={config} onChange={setConfig} />}
 
       {tab === "general" && (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">

@@ -20,7 +20,8 @@ import {
   UserPlus,
   XCircle,
 } from "lucide-react";
-import type { TicketMessage, TicketSnippet } from "@shared/types";
+import type { TicketMessage, TicketSnippet, TicketTag } from "@shared/types";
+import { TicketCommandMenu } from "./ticket-command-menu";
 
 export type ChatMember = {
   id: string;
@@ -230,6 +231,18 @@ export function TicketChat({
   closeRequest = null,
   canNote = false,
   snippets = [],
+  canClaim = false,
+  canManage = false,
+  canClose = false,
+  canRequestClose = false,
+  canCall = false,
+  canTag = false,
+  claimedBy = null,
+  claimedByRank = 0,
+  awaitingUser = false,
+  calledMembers = [],
+  tags = [],
+  selectedTags = [],
 }: {
   ticketId: string;
   messages: TicketMessage[];
@@ -244,6 +257,19 @@ export function TicketChat({
   canNote?: boolean;
   /** Canned responses offered in the composer. */
   snippets?: TicketSnippet[];
+  /** Ticket actions exposed through the `/` command menu. */
+  canClaim?: boolean;
+  canManage?: boolean;
+  canClose?: boolean;
+  canRequestClose?: boolean;
+  canCall?: boolean;
+  canTag?: boolean;
+  claimedBy?: string | null;
+  claimedByRank?: number;
+  awaitingUser?: boolean;
+  calledMembers?: { id: string; name: string }[];
+  tags?: TicketTag[];
+  selectedTags?: string[];
 }) {
   const router = useRouter();
   const [content, setContent] = useState("");
@@ -253,11 +279,18 @@ export function TicketChat({
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [snippetOpen, setSnippetOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const participantsRef = useRef(participants);
   participantsRef.current = participants;
   const noteMode = canNote && (!canPost || mode === "note");
+  const commandsEnabled =
+    canClaim ||
+    canManage ||
+    canClose ||
+    (canTag && tags.length > 0) ||
+    snippets.length > 0;
 
   useEffect(() => {
     if (!listRef.current) return;
@@ -384,6 +417,7 @@ export function TicketChat({
       }
       setContent("");
       setPicker(null);
+      setCommandOpen(false);
       router.refresh();
     } catch {
       setError("Could not reach the dashboard. Try again.");
@@ -394,8 +428,23 @@ export function TicketChat({
 
   function handleChange(event: React.ChangeEvent<HTMLTextAreaElement>) {
     const value = event.target.value;
+    const caret = event.target.selectionStart ?? value.length;
+    // A `/` at the start of a line opens the ticket command palette. The
+    // slash token is removed so the command menu filters in its own input.
+    if (commandsEnabled) {
+      const before = value.slice(0, caret);
+      const commandMatch = /(^|\n)\/([^\s]*)$/.exec(before);
+      if (commandMatch) {
+        const start = caret - commandMatch[2].length - 1;
+        const next = value.slice(0, start) + value.slice(caret);
+        setContent(next);
+        setPicker(null);
+        setCommandOpen(true);
+        return;
+      }
+    }
     setContent(value);
-    const detected = detectToken(value, event.target.selectionStart ?? value.length);
+    const detected = detectToken(value, caret);
     if (!detected) {
       setPicker(null);
       return;
@@ -434,6 +483,17 @@ export function TicketChat({
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (commandOpen) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setCommandOpen(false);
+        window.requestAnimationFrame(() => textareaRef.current?.focus());
+      } else if (event.key === "Enter") {
+        // The command menu owns its own inputs; don't send the message behind it.
+        event.preventDefault();
+      }
+      return;
+    }
     if (picker) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -665,6 +725,38 @@ export function TicketChat({
             </p>
           )}
           <div className="relative">
+            {commandOpen && (
+              <button
+                type="button"
+                aria-label="Close commands"
+                className="fixed inset-0 z-10 cursor-default"
+                onClick={() => setCommandOpen(false)}
+              />
+            )}
+            {commandOpen && (
+              <TicketCommandMenu
+                ticketId={ticketId}
+                claimedBy={claimedBy}
+                claimedByRank={claimedByRank}
+                awaitingUser={awaitingUser}
+                canClaim={canClaim}
+                canManage={canManage}
+                canClose={canClose}
+                canRequestClose={canRequestClose}
+                canCall={canCall}
+                canTag={canTag}
+                calledMembers={calledMembers}
+                snippets={snippets}
+                tags={tags}
+                selectedTags={selectedTags}
+                onClose={() => {
+                  setCommandOpen(false);
+                  window.requestAnimationFrame(() => textareaRef.current?.focus());
+                }}
+                onRefresh={() => router.refresh()}
+                onInsertSnippet={insertSnippet}
+              />
+            )}
             {picker && (
               <div className="absolute bottom-full left-0 right-0 z-20 mb-2 overflow-hidden rounded-lg border border-white/10 bg-ink-900 shadow-2xl">
                 <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2">
@@ -746,7 +838,9 @@ export function TicketChat({
               placeholder={
                 noteMode
                   ? "Write a note for the staff team… This is never sent to Discord or shown to the opener."
-                  : "Write a message… Use @ to mention someone and # to link a channel. Enter to send, Shift+Enter for a new line."
+                  : commandsEnabled
+                    ? "Write a message… Type / for ticket commands, @ to mention someone and # to link a channel."
+                    : "Write a message… Use @ to mention someone and # to link a channel. Enter to send, Shift+Enter for a new line."
               }
               value={content}
               maxLength={2000}

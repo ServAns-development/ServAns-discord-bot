@@ -180,6 +180,11 @@ Change the four role lists under **Roles & access** in the config manager or in 
 - In the website chat box, **@** opens a member picker and **#** opens a channel picker. Selecting an
   entry inserts a real Discord mention, so the mentioned member is pinged in the thread. Arrow keys
   move through suggestions, Enter/Tab inserts and Escape closes the picker.
+- Type **/** at the start of a line in the composer to open the **ticket command palette**. It lists
+  every action the current user can take — claim, unclaim, transfer, escalate, awaiting user,
+  add/remove a called-in helper, request close, close, insert a canned response and edit tags. The
+  palette filters as you type, supports ↑/↓ + Enter, and runs the action or opens the matching
+  member/reason/tag step inline.
 - **Close ticket** / `/close` asks for confirmation. The bot saves an HTML transcript from the
   website conversation, uploads it to the transcript channel (if configured) and deletes the thread.
 - Closed tickets leave the **Tickets** list and appear on **Transcripts** instead.

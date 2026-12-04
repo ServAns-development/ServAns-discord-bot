@@ -241,6 +241,21 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 closeRequest={ticket.closeRequest}
                 canNote={staff && ticket.userId !== user.id}
                 snippets={staff ? config.tickets.snippets : []}
+                canClaim={staff}
+                canManage={canManage}
+                canClose={canClose}
+                canRequestClose={canManage}
+                canCall={canManage}
+                canTag={staff}
+                claimedBy={ticket.claimedBy}
+                claimedByRank={storedStaffRank(ticket.claimedByRank)}
+                awaitingUser={ticket.awaitingUser ?? false}
+                calledMembers={calledUserIds.map((id) => ({
+                  id,
+                  name: mentionNames[id] ?? "Staff",
+                }))}
+                tags={config.tickets.tags}
+                selectedTags={ticket.tags ?? []}
               />
             ) : transcript ? (
               <div className="card overflow-hidden">

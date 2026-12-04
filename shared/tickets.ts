@@ -5,7 +5,7 @@ import type {
   TicketMessage,
   TicketRecord,
 } from "./types";
-import { canStaffReply, staffRank } from "./access";
+import { canStaffReply, staffRank, storedStaffRank } from "./access";
 import { getStore, newTicketId } from "./store";
 import {
   addThreadMember,
@@ -454,7 +454,7 @@ export async function unclaimTicket(
   // not get to release someone else's claim.
   const isClaimer = ticket.claimedBy === actor.id;
   const outranksClaimer =
-    staffRank(actor.roles ?? [], config) > (ticket.claimedByRank ?? 0);
+    staffRank(actor.roles ?? [], config) > storedStaffRank(ticket.claimedByRank);
   if (!isClaimer && !outranksClaimer) {
     throw new TicketError(
       "permission",
@@ -571,7 +571,7 @@ export async function transferTicket(
   }
   const isClaimer = ticket.claimedBy === actor.id;
   const outranksClaimer =
-    staffRank(actor.roles ?? [], config) > (ticket.claimedByRank ?? 0);
+    staffRank(actor.roles ?? [], config) > storedStaffRank(ticket.claimedByRank);
   if (!isClaimer && !outranksClaimer) {
     throw new TicketError(
       "permission",
@@ -655,7 +655,7 @@ export async function escalateTicket(
   }
   const isClaimer = ticket.claimedBy === actor.id;
   const outranksClaimer =
-    staffRank(actor.roles ?? [], config) > (ticket.claimedByRank ?? 0);
+    staffRank(actor.roles ?? [], config) > storedStaffRank(ticket.claimedByRank);
   if (!isClaimer && !outranksClaimer) {
     throw new TicketError(
       "permission",
@@ -669,7 +669,7 @@ export async function escalateTicket(
     throw new TicketError("claimed", "This ticket is already assigned to that member.");
   }
   const targetRank = staffRank(target.roles ?? [], config);
-  if (targetRank <= (ticket.claimedByRank ?? 0)) {
+  if (targetRank <= storedStaffRank(ticket.claimedByRank)) {
     throw new TicketError(
       "target",
       "Choose a staff member with a higher rank than the current claimer.",
@@ -811,7 +811,7 @@ export async function removeCalledTicketMember(
   }
   const isClaimer = ticket.claimedBy === actor.id;
   const outranksClaimer =
-    staffRank(actor.roles ?? [], config) > (ticket.claimedByRank ?? 0);
+    staffRank(actor.roles ?? [], config) > storedStaffRank(ticket.claimedByRank);
   if (!isClaimer && !outranksClaimer && target.id !== actor.id) {
     throw new TicketError(
       "permission",

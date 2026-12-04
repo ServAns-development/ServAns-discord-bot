@@ -118,12 +118,15 @@ manager.
 
 The role IDs you provided are already in `config.json`:
 
-| Role | ID | Access |
-| --- | --- | --- |
-| Administrator | `1577028444393447594` | Everything: tickets, statistics, changelog, container editor, config manager |
-| CEO | `1577005712947683358` | Everything: tickets, statistics, changelog, container editor, config manager |
-| Discord Moderator | `1577027972211286036` | Tickets inbox; claims and closes tickets |
-| Ticket access | `1577027972211286036` (same by default) | Extra roles that may open `/tickets` |
+| Role | ID | Rank | Access |
+| --- | --- | --- | --- |
+| CEO | `1577005712947683358` | 1 (highest) | Everything: tickets, statistics, changelog, container editor, config manager |
+| Administrator | `1577028444393447594` | 2 | Everything: tickets, statistics, changelog, container editor, config manager |
+| Discord Moderator | `1577027972211286036` | 3 | Tickets inbox; claims and closes tickets |
+| Ticket access | `1577027972211286036` (same by default) | 4 | Extra roles that may open `/tickets` |
+
+Staff hierarchy: **CEO > Administrator > Discord Moderator > Ticket access**. Higher-ranked staff can
+step into, transfer or escalate a ticket claimed by lower-ranked staff.
 
 - `/editor`, `/config`, `/changelog` and the statistics page are **admin + CEO only**.
 - Staff (admins, CEOs, moderators and every role in `roles.ticketAccessRoleIds`) see every ticket.
@@ -155,8 +158,8 @@ Change the four role lists under **Roles & access** in the config manager or in 
   thread, so other staff cannot read it in Discord — they use the dashboard instead. The thread shows
   **“<username> has claimed the ticket!”**.
 - The first staff website reply also claims an unclaimed ticket. After that, only the claimer may
-  reply or close it; staff with a **strictly higher rank** (moderator < CEO < administrator) can step
-  in.
+  reply or close it; staff with a **strictly higher rank** (ticket access < moderator < administrator
+  < CEO) can step in.
 - **Release claim** unclaims the ticket, removes the former claimer from the thread and puts it back
   in the unclaimed queue. Claim, unclaim and transfer events are added to the website conversation
   timeline.

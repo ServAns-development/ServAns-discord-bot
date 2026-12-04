@@ -14,7 +14,7 @@ import {
   UserCheck,
   UserPlus,
 } from "lucide-react";
-import { canStaffReply, staffRank } from "@shared/access";
+import { canStaffReply, staffRank, storedStaffRank } from "@shared/access";
 import { readConfig } from "@shared/config";
 import { getStore } from "@shared/store";
 import { formatDuration } from "@shared/stats";
@@ -160,7 +160,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     staff &&
     (!ticket.claimedBy ||
       ticket.claimedBy === user.id ||
-      staffRank(user.roles, config) > (ticket.claimedByRank ?? 0));
+      staffRank(user.roles, config) > storedStaffRank(ticket.claimedByRank));
   const canPost = owner || canStaffAct;
   const canClose = (owner && config.tickets.allowUserClose) || canStaffAct;
   // Only the person who opened the ticket and the staff member who claimed it
@@ -211,7 +211,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                 status={ticket.status}
                 claimedBy={ticket.claimedBy}
                 claimedByName={ticket.claimedByName}
-                claimedByRank={ticket.claimedByRank ?? 0}
+                claimedByRank={storedStaffRank(ticket.claimedByRank)}
                 awaitingUser={ticket.awaitingUser ?? false}
                 calledMembers={calledUserIds.map((id) => ({
                   id,

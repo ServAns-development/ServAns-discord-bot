@@ -1,11 +1,11 @@
 import type { BotConfig, TicketRecord } from "./types";
 
 export type Access = {
-  /** Administrator or CEO: everything, including the container editor and stats. */
+  /** CEO or Administrator: everything, including the container editor and stats. */
   canEdit: boolean;
-  /** Administrator or CEO: sees aggregate statistics and staff leaderboards. */
+  /** CEO or Administrator: sees aggregate statistics and staff leaderboards. */
   canViewStats: boolean;
-  /** Administrator, CEO, moderator or a configured ticket-access role. */
+  /** CEO, Administrator, moderator or a configured ticket-access role. */
   canUseTickets: boolean;
   isAdmin: boolean;
   isCeo: boolean;
@@ -29,10 +29,10 @@ export function accessForRoles(roles: string[], config: BotConfig): Access {
   const isTicketStaff = intersect(roles, config.roles.ticketAccessRoleIds);
   const canEdit = isAdmin || isCeo;
   const canUseTickets = canEdit || isModerator || isTicketStaff;
-  const label: Access["label"] = isAdmin
-    ? "Administrator"
-    : isCeo
-      ? "CEO"
+  const label: Access["label"] = isCeo
+    ? "CEO"
+    : isAdmin
+      ? "Administrator"
       : isModerator
         ? "Moderator"
         : isTicketStaff
@@ -50,15 +50,19 @@ export function accessForRoles(roles: string[], config: BotConfig): Access {
 }
 
 /**
- * A simple staff hierarchy used to decide who may step into a claimed ticket.
- * Administrators sit above CEOs, who sit above moderators and ticket staff.
+ * Staff hierarchy used to decide who may step into a claimed ticket:
+ * CEO (5) > Administrator (4) > Discord Moderator (2) > Ticket access (1).
+ *
+ * Rank 3 is intentionally unused. Tickets claimed before the hierarchy change
+ * stored the old CEO rank (3) there, so `storedStaffRank` upgrades it to the
+ * current CEO rank when reading existing records.
  */
 export function staffRank(roles: string[], config: BotConfig): number {
+  if (intersect(roles, config.roles.ceoRoleIds)) {
+    return 5;
+  }
   if (intersect(roles, config.roles.adminRoleIds)) {
     return 4;
-  }
-  if (intersect(roles, config.roles.ceoRoleIds)) {
-    return 3;
   }
   if (intersect(roles, config.roles.moderatorRoleIds)) {
     return 2;
@@ -67,6 +71,17 @@ export function staffRank(roles: string[], config: BotConfig): number {
     return 1;
   }
   return 0;
+}
+
+/**
+ * Normalizes a rank stored on an existing ticket. Legacy records wrote the CEO
+ * rank as 3; the current scale uses 5 so CEOs sit above administrators.
+ */
+export function storedStaffRank(rank: number | null | undefined): number {
+  if (rank === 3) {
+    return 5;
+  }
+  return rank ?? 0;
 }
 
 /**
@@ -92,7 +107,7 @@ export function canStaffReply(
   if (ticket.calledUserIds?.includes(actorId)) {
     return true;
   }
-  return staffRank(roles, config) > (ticket.claimedByRank ?? 0);
+  return staffRank(roles, config) > storedStaffRank(ticket.claimedByRank);
 }
 
 /** Every role that can see and handle any ticket. */

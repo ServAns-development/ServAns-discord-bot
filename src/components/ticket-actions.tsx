@@ -237,7 +237,7 @@ export function TicketActions({
             Transfer
           </button>
         )}
-        {canManage && claimedBy && claimedByRank < 4 && (
+        {canManage && claimedBy && claimedByRank < 5 && (
           <button
             type="button"
             className="btn-secondary"

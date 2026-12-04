@@ -59,10 +59,10 @@ export type WelcomeConfig = {
 };
 
 export type RolesConfig = {
-  /** Administrators: full access, including the container editor and statistics. */
-  adminRoleIds: string[];
-  /** CEOs: same full access as administrators. */
+  /** CEOs: highest rank, full access including editor and statistics. */
   ceoRoleIds: string[];
+  /** Administrators: full access, below CEOs in the staff hierarchy. */
+  adminRoleIds: string[];
   /** Discord moderators: handle tickets, no editor or statistics access. */
   moderatorRoleIds: string[];
   /** Any additional role IDs that may access the staff ticket dashboard. */

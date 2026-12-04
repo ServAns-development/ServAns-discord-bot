@@ -461,26 +461,15 @@ export function EditorWorkspace({
         <div className="grid items-start gap-4 lg:grid-cols-2">
           <div className="card p-4">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-accent" />
-              <p className="text-sm font-medium text-white">Administrators</p>
-            </div>
-            <p className="mb-2 mt-1 text-xs leading-5 text-ink-500">
-              Full access: tickets, statistics, the container editor and config manager.
-            </p>
-            <RolePicker
-              selected={config.roles.adminRoleIds}
-              onChange={(value) => setConfig({ ...config, roles: { ...config.roles, adminRoleIds: value } })}
-              roles={roles}
-            />
-          </div>
-
-          <div className="card p-4">
-            <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-amber-300" />
               <p className="text-sm font-medium text-white">CEOs</p>
+              <span className="badge border-amber-400/20 bg-amber-400/10 text-amber-300">
+                Rank 1
+              </span>
             </div>
             <p className="mb-2 mt-1 text-xs leading-5 text-ink-500">
-              Same full access as administrators, including statistics, the editor and config manager.
+              Highest staff rank. Full access to tickets, statistics, the container editor and config
+              manager, and can step into any claimed ticket.
             </p>
             <RolePicker
               selected={config.roles.ceoRoleIds}
@@ -491,8 +480,26 @@ export function EditorWorkspace({
 
           <div className="card p-4">
             <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-accent" />
+              <p className="text-sm font-medium text-white">Administrators</p>
+              <span className="badge border-accent/20 bg-accent/10 text-accent">Rank 2</span>
+            </div>
+            <p className="mb-2 mt-1 text-xs leading-5 text-ink-500">
+              Full access: tickets, statistics, the container editor and config manager. Sits below
+              CEOs in the staff hierarchy.
+            </p>
+            <RolePicker
+              selected={config.roles.adminRoleIds}
+              onChange={(value) => setConfig({ ...config, roles: { ...config.roles, adminRoleIds: value } })}
+              roles={roles}
+            />
+          </div>
+
+          <div className="card p-4">
+            <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-sky-300" />
               <p className="text-sm font-medium text-white">Discord moderators</p>
+              <span className="badge border-sky-400/20 bg-sky-400/10 text-sky-300">Rank 3</span>
             </div>
             <p className="mb-2 mt-1 text-xs leading-5 text-ink-500">
               Can view the dashboard and handle tickets. No editor, config manager or statistics
@@ -511,10 +518,13 @@ export function EditorWorkspace({
             <div className="flex items-center gap-2">
               <Ticket className="h-4 w-4 text-emerald-300" />
               <p className="text-sm font-medium text-white">Ticket access</p>
+              <span className="badge border-emerald-400/20 bg-emerald-400/10 text-emerald-300">
+                Rank 4
+              </span>
             </div>
             <p className="mb-2 mt-1 text-xs leading-5 text-ink-500">
-              Additional roles that can open <code className="kbd">/tickets</code>. Admins, CEOs and
-              moderators already have access.
+              Additional roles that can open <code className="kbd">/tickets</code>. CEOs,
+              administrators and moderators already have access.
             </p>
             <RolePicker
               selected={config.roles.ticketAccessRoleIds}
@@ -526,8 +536,11 @@ export function EditorWorkspace({
           </div>
 
           <p className="text-xs leading-5 text-ink-500 lg:col-span-2">
-            Access is checked against live Discord roles on every dashboard request (cached for 30
-            seconds). Removing a role in Discord removes dashboard access without signing out.
+            Staff hierarchy: <span className="text-ink-300">CEO &gt; Administrator &gt; Discord
+            moderator &gt; Ticket access</span>. Higher-ranked staff can step into, transfer or
+            escalate tickets claimed by lower-ranked staff. Access is checked against live Discord
+            roles on every dashboard request (cached for 30 seconds). Removing a role in Discord
+            removes dashboard access without signing out.
           </p>
         </div>
       )}

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowRightLeft,
   BellRing,
   Check,
   Hash,
@@ -100,6 +101,12 @@ function eventAppearance(kind: string): {
     return {
       icon: Undo2,
       className: "border-white/10 bg-white/[0.04] text-ink-300",
+    };
+  }
+  if (kind === "transferred") {
+    return {
+      icon: ArrowRightLeft,
+      className: "border-sky-400/20 bg-sky-400/[0.06] text-sky-200",
     };
   }
   if (kind === "close-request-denied") {

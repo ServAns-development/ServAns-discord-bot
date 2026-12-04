@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  ArrowRightLeft,
   BellRing,
   Check,
   Loader2,
@@ -13,8 +14,8 @@ import {
   X,
 } from "lucide-react";
 
-type Panel = "call" | "close-request" | "close" | null;
-type Busy = "claim" | "close" | "unclaim" | "call" | "close-request" | null;
+type Panel = "call" | "transfer" | "close-request" | "close" | null;
+type Busy = "claim" | "close" | "unclaim" | "call" | "transfer" | "close-request" | null;
 
 type MemberResult = {
   id: string;
@@ -58,7 +59,7 @@ export function TicketActions({
   const [selectedMember, setSelectedMember] = useState<MemberResult | null>(null);
 
   useEffect(() => {
-    if (panel !== "call") {
+    if (panel !== "call" && panel !== "transfer") {
       return;
     }
     const query = memberQuery.trim();
@@ -109,7 +110,7 @@ export function TicketActions({
   }
 
   async function run(
-    kind: "claim" | "close" | "unclaim" | "call" | "close-request",
+    kind: "claim" | "close" | "unclaim" | "call" | "transfer" | "close-request",
     body?: Record<string, unknown>,
   ) {
     setBusy(kind);
@@ -134,6 +135,9 @@ export function TicketActions({
         setPanel(null);
       } else if (kind === "call") {
         setNotice(`${data.member?.name ?? "The member"} was added to the thread and pinged.`);
+        resetPanels();
+      } else if (kind === "transfer") {
+        setNotice(`Ticket transferred to ${data.member?.name ?? "the selected member"}.`);
         resetPanels();
       } else if (kind === "close-request") {
         setNotice("Close request sent to the ticket opener.");
@@ -171,6 +175,21 @@ export function TicketActions({
           <span className="badge border-emerald-400/20 bg-emerald-400/10 text-emerald-300">
             <Check className="h-3 w-3" /> Assigned to you
           </span>
+        )}
+        {canManage && claimedBy && (
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy !== null}
+            onClick={() => {
+              setNotice(null);
+              setError(null);
+              setPanel(panel === "transfer" ? null : "transfer");
+            }}
+          >
+            <ArrowRightLeft className="h-4 w-4" />
+            Transfer
+          </button>
         )}
         {canManage && claimedBy && (
           <button
@@ -235,6 +254,79 @@ export function TicketActions({
           </button>
         )}
       </div>
+
+      {panel === "transfer" && (
+        <div className="rounded-lg border border-accent/20 bg-accent/[0.05] p-3">
+          <p className="text-xs font-medium text-white">Transfer this ticket</p>
+          <p className="mt-1 text-[11px] leading-5 text-ink-500">
+            Pick another staff member to take over. They are added to the private Discord thread,
+            the previous claimer is removed, and the ticket is assigned to them.
+          </p>
+          <input
+            className="input mt-3 h-9"
+            placeholder="Search staff by name…"
+            value={memberQuery}
+            onChange={(event) => {
+              setMemberQuery(event.target.value);
+              setSelectedMember(null);
+            }}
+            autoFocus
+          />
+          {memberSearching && (
+            <p className="mt-2 flex items-center gap-1.5 text-[11px] text-ink-500">
+              <Loader2 className="h-3 w-3 animate-spin" /> Searching…
+            </p>
+          )}
+          {!memberSearching && memberQuery.trim() && memberResults.length === 0 && (
+            <p className="mt-2 text-[11px] text-ink-500">No members matched that search.</p>
+          )}
+          {memberResults.length > 0 && (
+            <div className="mt-2 max-h-44 overflow-y-auto rounded-md border border-white/10 bg-ink-900">
+              {memberResults.map((member) => (
+                <button
+                  key={member.id}
+                  type="button"
+                  onClick={() => setSelectedMember(member)}
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-white/[0.06] ${
+                    selectedMember?.id === member.id ? "bg-accent/10 text-white" : "text-ink-200"
+                  }`}
+                >
+                  <span className="truncate">{member.name}</span>
+                  <span className="font-mono text-[10px] text-ink-500">@{member.username}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {selectedMember && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-[11px] text-ink-400">
+                Transfer to <span className="text-white">{selectedMember.name}</span>
+              </span>
+              <button
+                type="button"
+                className="btn-primary h-8 px-3 text-xs"
+                disabled={busy !== null}
+                onClick={() => run("transfer", { userId: selectedMember.id })}
+              >
+                {busy === "transfer" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                )}
+                Transfer ticket
+              </button>
+              <button
+                type="button"
+                className="btn-ghost h-8 px-3 text-xs"
+                disabled={busy !== null}
+                onClick={() => setSelectedMember(null)}
+              >
+                Clear
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {panel === "call" && (
         <div className="rounded-lg border border-white/10 bg-ink-850/60 p-3">

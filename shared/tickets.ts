@@ -482,6 +482,78 @@ export async function unclaimTicket(
 }
 
 /**
+ * Hands a claimed ticket over to another staff member. The previous claimer
+ * loses access to the private thread and the new claimer is added to it. Only
+ * the current claimer or a strictly higher-ranked staff member may transfer.
+ */
+export async function transferTicket(
+  ticket: TicketRecord,
+  actor: Actor,
+  target: { id: string; name: string; roles?: string[] },
+  config: BotConfig,
+): Promise<TicketRecord> {
+  if (ticket.status !== "open") {
+    throw new TicketError("closed", "This ticket is already closed.");
+  }
+  if (!ticket.claimedBy) {
+    throw new TicketError("unclaimed", "This ticket is not claimed yet. Claim it first.");
+  }
+  const isClaimer = ticket.claimedBy === actor.id;
+  const outranksClaimer =
+    staffRank(actor.roles ?? [], config) > (ticket.claimedByRank ?? 0);
+  if (!isClaimer && !outranksClaimer) {
+    throw new TicketError(
+      "permission",
+      `This ticket is claimed by ${ticket.claimedByName ?? "another staff member"}. Only they (or a higher-ranked staff member) can transfer it.`,
+    );
+  }
+  if (target.id === ticket.userId) {
+    throw new TicketError("opener", "The ticket opener cannot be the claimer.");
+  }
+  if (target.id === ticket.claimedBy) {
+    throw new TicketError("claimed", "This ticket is already assigned to that member.");
+  }
+  if (staffRank(target.roles ?? [], config) <= 0) {
+    throw new TicketError("target", "That member does not have ticket staff access.");
+  }
+
+  const store = getStore();
+  const previousClaimer = ticket.claimedBy;
+  const previousClaimerName = ticket.claimedByName ?? "the previous claimer";
+  const updated =
+    (await store.updateTicket(ticket.id, {
+      claimedBy: target.id,
+      claimedByName: target.name,
+      claimedByRank: staffRank(target.roles ?? [], config),
+      closeRequest: null,
+    })) ?? {
+      ...ticket,
+      claimedBy: target.id,
+      claimedByName: target.name,
+      claimedByRank: staffRank(target.roles ?? [], config),
+      closeRequest: null,
+    };
+
+  await removeMemberFromThread(ticket.channelId, previousClaimer);
+  await addMemberToThread(ticket.channelId, target.id);
+
+  const safeName = actor.name.replace(/([*_`~|\\])/g, "\\$1");
+  await sendChannelMessage(ticket.channelId, {
+    content: `🔄 **${safeName}** transferred this ticket to <@${target.id}>.`.slice(0, 2000),
+    allowed_mentions: { parse: [], users: [target.id] },
+  }).catch((error) => console.error("[tickets] Could not announce the transfer:", error));
+
+  await recordTicketEvent(
+    updated,
+    "transferred",
+    actor.name,
+    `Ticket transferred from ${previousClaimerName} to ${target.name} by ${actor.name}.`,
+  );
+  await refreshTicketMessage(config, updated).catch(() => undefined);
+  return updated;
+}
+
+/**
  * Adds a member to the private thread and pings them, so a claimer can pull in
  * someone with more context or a higher rank. The called member may reply from
  * the dashboard even though they are not the claimer.

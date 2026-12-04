@@ -172,6 +172,7 @@ export type TicketAttachment = {
 export type TicketEventKind =
   | "claimed"
   | "unclaimed"
+  | "transferred"
   | "close-request"
   | "close-request-denied"
   | "close-request-accepted";

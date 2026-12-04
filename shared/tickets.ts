@@ -39,7 +39,7 @@ export type Actor = {
 export type CreateTicketInput = {
   config: BotConfig;
   category: TicketCategory;
-  user: { id: string; username: string; avatar: string | null };
+  user: { id: string; username: string; avatar: string | null; roles?: string[] };
   guildId: string;
 };
 
@@ -193,6 +193,8 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketReco
   }
 
   const now = Date.now();
+  const premiumRoleIds = new Set(config.roles.premiumRoleIds ?? []);
+  const isPremium = (user.roles ?? []).some((role) => premiumRoleIds.has(role));
   const record: TicketRecord = {
     id,
     number,
@@ -207,6 +209,7 @@ export async function createTicket(input: CreateTicketInput): Promise<TicketReco
     claimedBy: null,
     claimedByName: null,
     claimedByRank: null,
+    priority: isPremium ? "premium" : "standard",
     awaitingUser: false,
     status: "open",
     createdAt: now,

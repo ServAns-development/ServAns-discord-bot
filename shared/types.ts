@@ -67,6 +67,8 @@ export type RolesConfig = {
   moderatorRoleIds: string[];
   /** Any additional role IDs that may access the staff ticket dashboard. */
   ticketAccessRoleIds: string[];
+  /** Members with these roles get priority support on their tickets. */
+  premiumRoleIds: string[];
 };
 
 export type TicketsConfig = {
@@ -119,6 +121,13 @@ export type BotConfig = {
 
 export type TicketStatus = "open" | "closed";
 
+/**
+ * Support priority assigned when a ticket opens. Members with a configured
+ * premium role get "premium" priority, which highlights the ticket in the
+ * dashboard and in Discord. Older tickets have no value and count as standard.
+ */
+export type TicketPriority = "premium" | "standard";
+
 export type TicketCloseRequest = {
   reason: string;
   requestedBy: string;
@@ -152,6 +161,8 @@ export type TicketRecord = {
   closeRequest?: TicketCloseRequest | null;
   /** Ids of the premade tags attached to this ticket. */
   tags?: string[];
+  /** Priority tier assigned when the ticket opened. */
+  priority?: TicketPriority;
   /** Staff manually marked this ticket as waiting for the opener's reply. */
   awaitingUser?: boolean;
   status: TicketStatus;
@@ -309,6 +320,7 @@ export const DEFAULT_CONFIG: BotConfig = {
     ceoRoleIds: ["1577005712947683358"],
     moderatorRoleIds: ["1577027972211286036"],
     ticketAccessRoleIds: ["1577027972211286036"],
+    premiumRoleIds: [],
   },
   tickets: {
     panelChannelId: "",

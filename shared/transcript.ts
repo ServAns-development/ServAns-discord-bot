@@ -101,6 +101,7 @@ export function buildTranscriptHtml(
   .meta-card span { color: #71717a; display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 3px; }
   .meta-card .wide { grid-column: 1 / -1; }
   .tag { display: inline-block; border: 1px solid; border-radius: 999px; padding: 1px 8px; font-size: 10px; font-weight: 600; margin: 0 6px 4px 0; }
+  .priority { display: inline-block; border: 1px solid rgba(240,178,50,.4); background: rgba(240,178,50,.12); color: #f0b232; border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 700; margin-left: 8px; vertical-align: middle; }
   .messages { border: 1px solid rgba(255,255,255,.08); border-radius: 12px; overflow: hidden; }
   .message { display: flex; gap: 12px; padding: 14px 16px; border-top: 1px solid rgba(255,255,255,.05); }
   .message:first-child { border-top: 0; }
@@ -126,11 +127,16 @@ export function buildTranscriptHtml(
     <div class="brand"><img src="https://servans.matumaka.com/assets/svg/icon_white.svg" alt="" />${escapeHtml(
       config.appName,
     )}</div>
-    <h1>Ticket #${number} · ${escapeHtml(ticket.categoryLabel)}</h1>
+    <h1>Ticket #${number} · ${escapeHtml(ticket.categoryLabel)}${
+      ticket.priority === "premium" ? '<span class="priority">★ Premium priority</span>' : ""
+    }</h1>
     <p class="sub">Transcript generated ${escapeHtml(formatDate(Date.now()))}.</p>
     <div class="meta-card">
       <div><span>Opened by</span>${escapeHtml(ticket.username)} (${escapeHtml(ticket.userId)})</div>
       <div><span>Opened</span>${escapeHtml(formatDate(ticket.createdAt))}</div>
+      <div><span>Priority</span>${
+        ticket.priority === "premium" ? "★ Premium priority support" : "Standard"
+      }</div>
       <div><span>Claimed by</span>${escapeHtml(ticket.claimedByName || "Unclaimed")}</div>
       <div><span>Tags</span>${tagsHtml || "None"}</div>
       <div><span>Closed by</span>${escapeHtml(ticket.closedByName || "Unknown")}</div>

@@ -16,6 +16,9 @@ export const COMPONENT = {
 export const MESSAGE_FLAG_COMPONENTS_V2 = 1 << 15;
 export const MESSAGE_FLAG_EPHEMERAL = 1 << 6;
 
+/** Gold accent used to make premium-priority tickets stand out in Discord. */
+export const PREMIUM_ACCENT = 0xf0b232;
+
 export const TICKET_SELECT_ID = "ticket_open";
 
 export function hexToInt(value: string): number {
@@ -239,12 +242,13 @@ export function renderTicketComponents(
   config: BotConfig,
   ticket: Pick<
     TicketRecord,
-    "id" | "number" | "categoryId" | "categoryLabel" | "userId" | "createdAt"
+    "id" | "number" | "categoryId" | "categoryLabel" | "userId" | "createdAt" | "priority"
   >,
   options: TicketMessageOptions = {},
 ): Record<string, unknown>[] {
   const category = config.tickets.categories.find((entry) => entry.id === ticket.categoryId);
   const number = String(ticket.number).padStart(4, "0");
+  const premium = ticket.priority === "premium";
   const claimedByName = options.claimedByName ?? null;
   const status = options.closed
     ? "🔒 Closed"
@@ -258,6 +262,9 @@ export function renderTicketComponents(
     `**Opened by** <@${ticket.userId}>`,
     `**Opened** <t:${Math.floor(ticket.createdAt / 1000)}:R> · **Status** ${status}`,
   ];
+  if (premium) {
+    lines.unshift("⭐ **PREMIUM PRIORITY** · this member receives priority support");
+  }
   if (options.websiteUrl) {
     lines.push(
       `**Conversation** Reply here in the thread — staff answer from the [website](${options.websiteUrl}).`,
@@ -265,7 +272,11 @@ export function renderTicketComponents(
   }
 
   const inner: Record<string, unknown>[] = [
-    textDisplay(`## Ticket #${number} · ${ticket.categoryLabel}`),
+    textDisplay(
+      premium
+        ? `## ⭐ Ticket #${number} · ${ticket.categoryLabel}`
+        : `## Ticket #${number} · ${ticket.categoryLabel}`,
+    ),
     textDisplay(lines.join("\n")),
     { type: COMPONENT.SEPARATOR, divider: true, spacing: 1 },
     textDisplay(
@@ -295,7 +306,7 @@ export function renderTicketComponents(
   return [
     {
       type: COMPONENT.CONTAINER,
-      accent_color: hexToInt(config.panel.accentColor),
+      accent_color: premium ? PREMIUM_ACCENT : hexToInt(config.panel.accentColor),
       components: inner,
     },
   ];
@@ -308,12 +319,17 @@ export function renderTicketComponents(
  */
 export function renderNewTicketComponents(
   config: BotConfig,
-  ticket: Pick<TicketRecord, "id" | "number" | "categoryId" | "categoryLabel" | "userId" | "createdAt" | "username">,
+  ticket: Pick<
+    TicketRecord,
+    "id" | "number" | "categoryId" | "categoryLabel" | "userId" | "createdAt" | "username" | "priority"
+  >,
   category: TicketCategory,
   options: { websiteUrl?: string | null; roleIds?: string[] } = {},
 ): Record<string, unknown>[] {
   const number = String(ticket.number).padStart(4, "0");
+  const premium = ticket.priority === "premium";
   const lines = [
+    ...(premium ? ["⭐ **PREMIUM PRIORITY** · priority support"] : []),
     `**Opened by** <@${ticket.userId}>`,
     `**Opened** <t:${Math.floor(ticket.createdAt / 1000)}:R>`,
     `**Category** ${ticket.categoryLabel}`,
@@ -330,9 +346,13 @@ export function renderNewTicketComponents(
   return [
     {
       type: COMPONENT.CONTAINER,
-      accent_color: hexToInt(config.panel.accentColor),
+      accent_color: premium ? PREMIUM_ACCENT : hexToInt(config.panel.accentColor),
       components: [
-        textDisplay(`## 📨 New ticket #${number} · ${ticket.categoryLabel}`),
+        textDisplay(
+          premium
+            ? `## ⭐ PREMIUM · New ticket #${number} · ${ticket.categoryLabel}`
+            : `## 📨 New ticket #${number} · ${ticket.categoryLabel}`,
+        ),
         textDisplay(lines.join("\n")),
       ],
     },
@@ -358,6 +378,7 @@ export function renderTranscriptComponents(
     | "closeReason"
     | "tags"
     | "createdAt"
+    | "priority"
   >,
   options: {
     closedByName: string;
@@ -367,10 +388,12 @@ export function renderTranscriptComponents(
   },
 ): Record<string, unknown>[] {
   const number = String(ticket.number).padStart(4, "0");
+  const premium = ticket.priority === "premium";
   const tagLabels = (ticket.tags ?? [])
     .map((id) => config.tickets.tags.find((tag) => tag.id === id)?.label)
     .filter((label): label is string => Boolean(label));
   const lines = [
+    ...(premium ? ["⭐ **PREMIUM PRIORITY** · priority support"] : []),
     `**Opened by** <@${ticket.userId}> · <t:${Math.floor(ticket.createdAt / 1000)}:R>`,
     `**Claimed by** ${ticket.claimedByName ? `**${ticket.claimedByName}**` : "Unclaimed"}`,
     `**Closed by** **${options.closedByName}** · <t:${Math.floor(options.closedAt / 1000)}:F>`,
@@ -388,9 +411,13 @@ export function renderTranscriptComponents(
   return [
     {
       type: COMPONENT.CONTAINER,
-      accent_color: hexToInt(config.panel.accentColor),
+      accent_color: premium ? PREMIUM_ACCENT : hexToInt(config.panel.accentColor),
       components: [
-        textDisplay(`## 🗂 Ticket #${number} · ${ticket.categoryLabel}`),
+        textDisplay(
+          premium
+            ? `## ⭐ Ticket #${number} · ${ticket.categoryLabel}`
+            : `## 🗂 Ticket #${number} · ${ticket.categoryLabel}`,
+        ),
         textDisplay(lines.join("\n")),
         { type: COMPONENT.SEPARATOR, divider: true, spacing: 1 },
         {

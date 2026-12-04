@@ -5,7 +5,8 @@
     "adminRoleIds": ["1577028444393447594"],
     "ceoRoleIds": ["1577005712947683358"],
     "moderatorRoleIds": ["1577027972211286036"],
-    "ticketAccessRoleIds": ["1577027972211286036"]
+    "ticketAccessRoleIds": ["1577027972211286036"],
+    "premiumRoleIds": []
   },
   "tickets": {
     "panelChannelId": "1577344173609197669",

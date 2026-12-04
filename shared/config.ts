@@ -265,6 +265,7 @@ export function normalizeConfig(input: unknown): BotConfig {
       ceoRoleIds: idList(rawRoles.ceoRoleIds, fallback.roles.ceoRoleIds),
       moderatorRoleIds: idList(rawRoles.moderatorRoleIds, fallback.roles.moderatorRoleIds),
       ticketAccessRoleIds: idList(rawRoles.ticketAccessRoleIds, fallback.roles.ticketAccessRoleIds),
+      premiumRoleIds: idList(rawRoles.premiumRoleIds, fallback.roles.premiumRoleIds),
     },
     tickets: {
       panelChannelId: /^\d{5,25}$/.test(text(rawTickets.panelChannelId).trim())

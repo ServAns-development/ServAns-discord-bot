@@ -180,6 +180,7 @@ async function handleOpenTicket(interaction: any, categoryId: string): Promise<v
         id: interaction.user.id,
         username: interaction.user.username,
         avatar: interaction.user.avatar,
+        roles: rolesOf(interaction),
       },
     });
     await interaction.editReply({

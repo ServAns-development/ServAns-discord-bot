@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, Search, Tags, Ticket as TicketIcon } from "lucide-react";
+import { Check, ChevronDown, Crown, Search, Tags, Ticket as TicketIcon } from "lucide-react";
 import type { TicketCategory, TicketRecord, TicketTag } from "@shared/types";
 import { ticketNumber, timeAgo } from "@/lib/format";
 import { StatusBadge } from "@/components/ui";
@@ -65,7 +65,7 @@ export function TicketsBrowser({
 
   const filtered = useMemo(() => {
     const search = query.trim().toLowerCase();
-    return tickets.filter((ticket) => {
+    const matched = tickets.filter((ticket) => {
       if (ticket.status !== "open") return false;
       if (status === "claimed" && !ticket.claimedBy) return false;
       if (status === "unclaimed" && ticket.claimedBy) return false;
@@ -96,6 +96,13 @@ export function TicketsBrowser({
         if (!haystack.includes(search)) return false;
       }
       return true;
+    });
+    // Premium-priority tickets float above standard tickets. Within each group
+    // the newest ticket stays first.
+    return matched.sort((a, b) => {
+      const aPremium = a.priority === "premium" ? 1 : 0;
+      const bPremium = b.priority === "premium" ? 1 : 0;
+      return bPremium - aPremium || b.createdAt - a.createdAt;
     });
   }, [tickets, status, category, tagFilters, query, currentUserId, staff, tagById]);
 
@@ -264,13 +271,20 @@ export function TicketsBrowser({
               const ticketTags = (ticket.tags ?? [])
                 .map((id) => tagById.get(id))
                 .filter((tag): tag is TicketTag => Boolean(tag));
+              const premium = ticket.priority === "premium";
               return (
                 <Link
                   key={ticket.id}
                   href={`/tickets/${ticket.id}`}
-                  className="block px-4 py-3 transition-colors hover:bg-white/[0.025]"
+                  className={`block px-4 py-3 transition-colors hover:bg-white/[0.025] ${
+                    premium ? "bg-amber-400/[0.045] hover:bg-amber-400/[0.07]" : ""
+                  }`}
                 >
-                  <div className="grid gap-2 lg:grid-cols-[80px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_150px_120px] lg:items-center lg:gap-3">
+                  <div
+                    className={`grid gap-2 lg:grid-cols-[80px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_150px_120px] lg:items-center lg:gap-3 ${
+                      premium ? "border-l-2 border-amber-400/60 pl-3" : ""
+                    }`}
+                  >
                     <div className="flex items-center justify-between gap-2 lg:block">
                       <div className="flex items-center gap-2">
                         {unread[ticket.id] && (
@@ -286,6 +300,15 @@ export function TicketsBrowser({
                         {unread[ticket.id] && (
                           <span className="badge border-accent/20 bg-accent/10 text-accent">
                             New
+                          </span>
+                        )}
+                        {premium && (
+                          <span
+                            className="badge border-amber-400/25 bg-amber-400/10 text-amber-300"
+                            title="Premium priority support"
+                          >
+                            <Crown className="h-2.5 w-2.5" />
+                            Premium
                           </span>
                         )}
                       </div>

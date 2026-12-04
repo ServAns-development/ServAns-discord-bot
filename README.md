@@ -139,7 +139,21 @@ step into, transfer or escalate a ticket claimed by lower-ranked staff.
 - A signed-in user with no allowed role still reaches their own ticket conversations; staff tools
   stay hidden.
 
-Change the four role lists under **Roles & access** in the config manager or in `config.json`.
+Change the role lists under **Roles & access** in the config manager or in `config.json`.
+
+### Premium priority
+
+Add the premium/member role IDs to `roles.premiumRoleIds` under **Roles & access**. Tickets opened by
+a member with one of those roles are tagged **premium priority** when they are created:
+
+- The new-ticket announcement in Discord gets a **gold accent**, a `⭐ PREMIUM PRIORITY` line and a
+  ⭐ in the thread title, so staff spot it immediately.
+- On the website the ticket shows a gold **Premium** badge and a gold left edge in the Tickets list,
+  floats above standard tickets, and shows **Premium priority** in the ticket header, details panel
+  and transcript.
+- Premium roles are separate from the staff hierarchy: they do not grant dashboard access or rank.
+  The priority is captured when the ticket opens; changing the role later does not rewrite existing
+  tickets.
 
 ---
 

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import {
   ArrowLeft,
   Clock,
+  Crown,
   Download,
   ExternalLink,
   BellRing,
@@ -196,6 +197,11 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
                   claimed={Boolean(ticket.claimedBy)}
                   awaitingUser={ticket.awaitingUser}
                 />
+                {ticket.priority === "premium" && (
+                  <span className="badge border-amber-400/25 bg-amber-400/10 text-amber-300">
+                    <Crown className="h-3 w-3" /> Premium priority
+                  </span>
+                )}
               </div>
               <h1 className="mt-1 text-xl font-semibold tracking-tight text-white sm:text-2xl">
                 {ticket.categoryLabel}
@@ -304,6 +310,13 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
               </DetailRow>
               <DetailRow icon={UserCheck} label="Claimed by">
                 {ticket.claimedByName || <span className="text-ink-500">Nobody yet</span>}
+              </DetailRow>
+              <DetailRow icon={Crown} label="Priority">
+                {ticket.priority === "premium" ? (
+                  <span className="text-amber-300">Premium priority support</span>
+                ) : (
+                  <span className="text-ink-500">Standard</span>
+                )}
               </DetailRow>
               <DetailRow icon={Hourglass} label="Reply status">
                 {ticket.status === "closed" ? (

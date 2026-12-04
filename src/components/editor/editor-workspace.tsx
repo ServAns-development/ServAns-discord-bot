@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Check,
+  Crown,
   LayoutTemplate,
   ListChecks,
   Loader2,
@@ -535,12 +536,34 @@ export function EditorWorkspace({
             />
           </div>
 
+          <div className="card p-4">
+            <div className="flex items-center gap-2">
+              <Crown className="h-4 w-4 text-amber-300" />
+              <p className="text-sm font-medium text-white">Premium members</p>
+              <span className="badge border-amber-400/20 bg-amber-400/10 text-amber-300">
+                Priority
+              </span>
+            </div>
+            <p className="mb-2 mt-1 text-xs leading-5 text-ink-500">
+              Tickets opened by these roles get premium priority: gold in Discord and highlighted
+              in the dashboard. Premium tickets sort above standard tickets.
+            </p>
+            <RolePicker
+              selected={config.roles.premiumRoleIds}
+              onChange={(value) =>
+                setConfig({ ...config, roles: { ...config.roles, premiumRoleIds: value } })
+              }
+              roles={roles}
+            />
+          </div>
+
           <p className="text-xs leading-5 text-ink-500 lg:col-span-2">
             Staff hierarchy: <span className="text-ink-300">CEO &gt; Administrator &gt; Discord
             moderator &gt; Ticket access</span>. Higher-ranked staff can step into, transfer or
-            escalate tickets claimed by lower-ranked staff. Access is checked against live Discord
-            roles on every dashboard request (cached for 30 seconds). Removing a role in Discord
-            removes dashboard access without signing out.
+            escalate tickets claimed by lower-ranked staff. Premium roles are separate: they do not
+            grant staff access, but their tickets are marked as priority support. Access is checked
+            against live Discord roles on every dashboard request (cached for 30 seconds). Removing
+            a role in Discord removes dashboard access without signing out.
           </p>
         </div>
       )}

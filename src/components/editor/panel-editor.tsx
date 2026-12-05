@@ -9,6 +9,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Minus,
+  MousePointerClick,
   Plus,
   Rows3,
   Send,
@@ -60,6 +61,8 @@ function blockLabel(block: PanelBlock): string {
       return "Media gallery";
     case "select":
       return "Ticket dropdown";
+    case "button":
+      return "Button";
   }
 }
 
@@ -105,6 +108,16 @@ function parseBlock(input: unknown): PanelBlock | null {
           })
           .filter((item) => item.url.length > 0)
           .slice(0, 10),
+      };
+    }
+    case "button": {
+      const url = text(raw.url).trim();
+      return {
+        type: "button",
+        label: text(raw.label).trim().slice(0, 80) || "Open a ticket",
+        action: raw.action === "link" ? "link" : "ticket",
+        categoryId: text(raw.categoryId).trim().slice(0, 40),
+        url: /^https?:\/\//i.test(url) ? url.slice(0, 500) : "",
       };
     }
     case "select":
@@ -172,6 +185,8 @@ function BlockIcon({ block }: { block: PanelBlock }) {
       return <ImageIcon className={className} />;
     case "select":
       return <ChevronDown className={className} />;
+    case "button":
+      return <MousePointerClick className={className} />;
   }
 }
 
@@ -241,6 +256,31 @@ function PanelPreview({
                       <img src={item.url} alt={item.description} className="h-24 w-full object-cover" />
                     </div>
                   ))}
+                </div>
+              );
+            }
+            if (block.type === "button") {
+              const category = config.tickets.categories.find(
+                (entry) => entry.id === block.categoryId,
+              );
+              const missingTarget =
+                block.action === "link" ? !block.url : !category;
+              return (
+                <div key={index} className="pt-1">
+                  <span
+                    className={`inline-flex items-center rounded bg-[#5865f2] px-3 py-1.5 text-[13px] font-medium text-white ${
+                      missingTarget ? "opacity-50" : ""
+                    }`}
+                  >
+                    {block.label || "Button"}
+                  </span>
+                  <p className="mt-1 text-[10px] text-[#949ba4]">
+                    {block.action === "link"
+                      ? block.url || "Add a link URL to enable this button"
+                      : category
+                        ? `Opens a ${category.label} ticket`
+                        : "Choose a ticket category to enable this button"}
+                  </p>
                 </div>
               );
             }
@@ -431,6 +471,17 @@ export function PanelEditor({
         type: "select",
         placeholder: "Choose a ticket category…",
         categories: [],
+      } as PanelBlock,
+    },
+    {
+      label: "Button",
+      icon: MousePointerClick,
+      block: {
+        type: "button",
+        label: "Open a ticket",
+        action: "ticket",
+        categoryId: "",
+        url: "",
       } as PanelBlock,
     },
   ];
@@ -789,6 +840,82 @@ export function PanelEditor({
                       {block.categories.length === 0
                         ? "Showing all categories"
                         : `${block.categories.length} selected`}
+                    </p>
+                  </div>
+                )}
+
+                {block.type === "button" && (
+                  <div className="space-y-2">
+                    <Field label="Label" hint="The text shown on the button.">
+                      <input
+                        className="input"
+                        value={block.label}
+                        maxLength={80}
+                        placeholder="Open a ticket"
+                        onChange={(event) =>
+                          updateBlock(index, { ...block, label: event.target.value })
+                        }
+                      />
+                    </Field>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Field
+                        label="Action"
+                        hint="Open a ticket or send people to a link."
+                      >
+                        <select
+                          className="select"
+                          value={block.action}
+                          onChange={(event) =>
+                            updateBlock(index, {
+                              ...block,
+                              action: event.target.value === "link" ? "link" : "ticket",
+                            })
+                          }
+                        >
+                          <option value="ticket">Open a ticket</option>
+                          <option value="link">Open a link</option>
+                        </select>
+                      </Field>
+                      {block.action === "ticket" ? (
+                        <Field
+                          label="Ticket category"
+                          hint="The category opened when the button is pressed."
+                        >
+                          <select
+                            className="select"
+                            value={block.categoryId}
+                            onChange={(event) =>
+                              updateBlock(index, { ...block, categoryId: event.target.value })
+                            }
+                          >
+                            <option value="">Choose a category</option>
+                            {config.tickets.categories.map((category) => (
+                              <option key={category.id} value={category.id}>
+                                {category.label}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                      ) : (
+                        <Field
+                          label="Link URL"
+                          hint="Must start with https:// and opens in the browser."
+                        >
+                          <input
+                            className="input"
+                            value={block.url}
+                            maxLength={500}
+                            placeholder="https://example.com"
+                            onChange={(event) =>
+                              updateBlock(index, { ...block, url: event.target.value })
+                            }
+                          />
+                        </Field>
+                      )}
+                    </div>
+                    <p className="text-[11px] leading-5 text-ink-500">
+                      Link buttons open a web page. Ticket buttons open a private ticket in
+                      the chosen category without a dropdown.
                     </p>
                   </div>
                 )}

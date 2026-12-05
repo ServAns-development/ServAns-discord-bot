@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Image as ImageIcon,
   Minus,
+  MousePointerClick,
   Plus,
   Rows3,
   Trash2,
@@ -56,6 +57,7 @@ const ICONS: Record<PanelBlock["type"], typeof Type> = {
   separator: Minus,
   gallery: ImageIcon,
   select: Type,
+  button: MousePointerClick,
 };
 
 export function WelcomeEditor({
@@ -106,6 +108,17 @@ export function WelcomeEditor({
       label: "Gallery",
       icon: ImageIcon,
       block: { type: "gallery", items: [{ url: "", description: "" }] },
+    },
+    {
+      label: "Button",
+      icon: MousePointerClick,
+      block: {
+        type: "button",
+        label: "Open a ticket",
+        action: "ticket",
+        categoryId: "",
+        url: "",
+      },
     },
   ];
 
@@ -165,7 +178,15 @@ export function WelcomeEditor({
                     <Icon className="h-3.5 w-3.5" />
                   </span>
                   <span className="text-xs font-medium text-white">
-                    {block.type === "text" ? "Text display" : block.type === "section" ? "Section" : block.type === "separator" ? "Separator" : "Media gallery"}
+                    {block.type === "text"
+                      ? "Text display"
+                      : block.type === "section"
+                        ? "Section"
+                        : block.type === "separator"
+                          ? "Separator"
+                          : block.type === "button"
+                            ? "Button"
+                            : "Media gallery"}
                   </span>
                   <span className="font-mono text-[10px] text-ink-600">#{index + 1}</span>
                   <div className="ml-auto flex items-center gap-0.5">
@@ -320,6 +341,78 @@ export function WelcomeEditor({
                       </button>
                     </div>
                   )}
+
+                  {block.type === "button" && (
+                    <div className="space-y-2">
+                      <Field label="Label" hint="The text shown on the button.">
+                        <input
+                          className="input"
+                          value={block.label}
+                          maxLength={80}
+                          placeholder="Open a ticket"
+                          onChange={(event) =>
+                            updateBlock(index, { ...block, label: event.target.value })
+                          }
+                        />
+                      </Field>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <Field
+                          label="Action"
+                          hint="Open a ticket or send people to a link."
+                        >
+                          <select
+                            className="select"
+                            value={block.action}
+                            onChange={(event) =>
+                              updateBlock(index, {
+                                ...block,
+                                action: event.target.value === "link" ? "link" : "ticket",
+                              })
+                            }
+                          >
+                            <option value="ticket">Open a ticket</option>
+                            <option value="link">Open a link</option>
+                          </select>
+                        </Field>
+                        {block.action === "ticket" ? (
+                          <Field
+                            label="Ticket category"
+                            hint="The category opened when the button is pressed."
+                          >
+                            <select
+                              className="select"
+                              value={block.categoryId}
+                              onChange={(event) =>
+                                updateBlock(index, { ...block, categoryId: event.target.value })
+                              }
+                            >
+                              <option value="">Choose a category</option>
+                              {config.tickets.categories.map((category) => (
+                                <option key={category.id} value={category.id}>
+                                  {category.label}
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                        ) : (
+                          <Field
+                            label="Link URL"
+                            hint="Must start with https:// and opens in the browser."
+                          >
+                            <input
+                              className="input"
+                              value={block.url}
+                              maxLength={500}
+                              placeholder="https://example.com"
+                              onChange={(event) =>
+                                updateBlock(index, { ...block, url: event.target.value })
+                              }
+                            />
+                          </Field>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -406,6 +499,30 @@ export function WelcomeEditor({
                           <img src={item.url} alt={item.description} className="h-24 w-full object-cover" />
                         </div>
                       ))}
+                    </div>
+                  );
+                }
+                if (block.type === "button") {
+                  const category = config.tickets.categories.find(
+                    (entry) => entry.id === block.categoryId,
+                  );
+                  const missingTarget = block.action === "link" ? !block.url : !category;
+                  return (
+                    <div key={index} className="pt-1">
+                      <span
+                        className={`inline-flex items-center rounded bg-[#5865f2] px-3 py-1.5 text-[13px] font-medium text-white ${
+                          missingTarget ? "opacity-50" : ""
+                        }`}
+                      >
+                        {block.label || "Button"}
+                      </span>
+                      <p className="mt-1 text-[10px] text-[#949ba4]">
+                        {block.action === "link"
+                          ? block.url || "Add a link URL to enable this button"
+                          : category
+                            ? `Opens a ${category.label} ticket`
+                            : "Choose a ticket category to enable this button"}
+                      </p>
                     </div>
                   );
                 }

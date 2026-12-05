@@ -118,6 +118,36 @@ function renderBlocks(
         }
         break;
       }
+      case "button": {
+        const label = replace(block.label).trim().slice(0, 80);
+        if (!label) {
+          break;
+        }
+        const button: Record<string, unknown> = {
+          type: COMPONENT.BUTTON,
+          label,
+        };
+        if (block.action === "link") {
+          if (!block.url) {
+            break;
+          }
+          button.style = 5;
+          button.url = block.url.slice(0, 500);
+        } else {
+          const category = config.tickets.categories.find(
+            (entry) => entry.id === block.categoryId,
+          );
+          button.style = 1;
+          if (category) {
+            button.custom_id = `ticket_open:${category.id}`.slice(0, 100);
+          } else {
+            button.custom_id = "ticket_open";
+            button.disabled = true;
+          }
+        }
+        inner.push({ type: COMPONENT.ACTION_ROW, components: [button] });
+        break;
+      }
       case "select": {
         const categories = selectedCategories(block.categories, config);
         if (categories.length === 0) {

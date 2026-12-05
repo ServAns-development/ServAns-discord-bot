@@ -179,6 +179,16 @@ function normalizeBlock(input: unknown): PanelBlock | null {
         categories: wanted,
       };
     }
+    case "button": {
+      const url = text(raw.url).trim();
+      return {
+        type: "button",
+        label: text(raw.label, "Open a ticket").trim().slice(0, 80) || "Open a ticket",
+        action: raw.action === "link" ? "link" : "ticket",
+        categoryId: slug(raw.categoryId, ""),
+        url: /^https?:\/\//i.test(url) ? url.slice(0, 500) : "",
+      };
+    }
     default:
       return null;
   }
@@ -321,9 +331,15 @@ export function normalizeConfig(input: unknown): BotConfig {
   // The select menu must only reference real categories (an empty list means
   // "show every category").
   const ids = new Set(categories.map((category) => category.id));
-  for (const block of [...config.panel.blocks, ...config.customPanel.blocks]) {
+  for (const block of [
+    ...config.panel.blocks,
+    ...config.customPanel.blocks,
+    ...config.welcome.blocks,
+  ]) {
     if (block.type === "select") {
       block.categories = block.categories.filter((id) => ids.has(id));
+    } else if (block.type === "button" && block.categoryId && !ids.has(block.categoryId)) {
+      block.categoryId = "";
     }
   }
 

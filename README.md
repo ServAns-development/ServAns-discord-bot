@@ -273,6 +273,8 @@ they describe — a logging failure is reported to the server console only.
   - **Separator** — small/large spacing, optional divider line.
   - **Media gallery** — up to 10 uploaded pictures or image URLs with alt text.
   - **Ticket dropdown** — which categories appear, or leave empty to include all.
+  - **Button** — a standalone button that either opens a ticket in a chosen category or
+    links to a URL.
   **Publish panel** saves and sends (or edits) the ticket message.
 - **Welcome** — enable the join message, choose its channel, accent and blocks.
 

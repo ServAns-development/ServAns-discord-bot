@@ -26,7 +26,15 @@ export type PanelBlock =
   | { type: "separator"; spacing: "small" | "large"; divider: boolean }
   | { type: "section"; content: string; thumbnail: string }
   | { type: "gallery"; items: { url: string; description: string }[] }
-  | { type: "select"; placeholder: string; categories: string[] };
+  | { type: "select"; placeholder: string; categories: string[] }
+  | {
+      type: "button";
+      label: string;
+      /** "ticket" opens a ticket in `categoryId`; "link" points at `url`. */
+      action: "ticket" | "link";
+      categoryId: string;
+      url: string;
+    };
 
 export type TicketTag = {
   /** Stable id stored on tickets. */

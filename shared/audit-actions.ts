@@ -15,6 +15,19 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "panel.publish": "Published panel",
   "panel.send": "Sent container",
   "changelog.send": "Sent changelog",
+  "moderation.timeout": "Timed out member",
+  "moderation.purge": "Purged messages",
+  "moderation.chatmute": "Muted channel",
+  "moderation.unchatmute": "Unmuted channel",
+  "moderation.warn": "Warned member",
+  "moderation.clearwarnings": "Cleared warnings",
+  "moderation.kick": "Kicked member",
+  "moderation.softban": "Soft-banned member",
+  "moderation.ban": "Banned member",
+  "moderation.tempban": "Temporarily banned member",
+  "moderation.unban": "Unbanned member",
+  "moderation.slowmode": "Changed slowmode",
+  "moderation.nickname": "Changed nickname",
 };
 
 export const AUDIT_ACTION_GROUPS: { label: string; actions: AuditAction[] }[] = [
@@ -40,6 +53,24 @@ export const AUDIT_ACTION_GROUPS: { label: string; actions: AuditAction[] }[] = 
   {
     label: "Panel & changelog",
     actions: ["panel.publish", "panel.send", "changelog.send"],
+  },
+  {
+    label: "Moderation",
+    actions: [
+      "moderation.timeout",
+      "moderation.purge",
+      "moderation.chatmute",
+      "moderation.unchatmute",
+      "moderation.warn",
+      "moderation.clearwarnings",
+      "moderation.kick",
+      "moderation.softban",
+      "moderation.ban",
+      "moderation.tempban",
+      "moderation.unban",
+      "moderation.slowmode",
+      "moderation.nickname",
+    ],
   },
 ];
 

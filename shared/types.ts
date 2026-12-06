@@ -238,9 +238,22 @@ export type AuditAction =
   | "config.save"
   | "panel.publish"
   | "panel.send"
-  | "changelog.send";
+  | "changelog.send"
+  | "moderation.timeout"
+  | "moderation.purge"
+  | "moderation.chatmute"
+  | "moderation.unchatmute"
+  | "moderation.warn"
+  | "moderation.clearwarnings"
+  | "moderation.kick"
+  | "moderation.softban"
+  | "moderation.ban"
+  | "moderation.tempban"
+  | "moderation.unban"
+  | "moderation.slowmode"
+  | "moderation.nickname";
 
-export type AuditTargetType = "ticket" | "config" | "panel" | "changelog";
+export type AuditTargetType = "ticket" | "config" | "panel" | "changelog" | "member" | "channel";
 
 /** An immutable record of who did what, and when, on the dashboard. */
 export type AuditEntry = {

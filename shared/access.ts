@@ -7,6 +7,10 @@ export type Access = {
   canViewStats: boolean;
   /** CEO, Administrator, moderator or a configured ticket-access role. */
   canUseTickets: boolean;
+  /** CEO, Administrator or moderator: timeout, purge and chat mute. */
+  canModerate: boolean;
+  /** CEO or Administrator: ban and temporary ban. */
+  canBan: boolean;
   isAdmin: boolean;
   isCeo: boolean;
   isModerator: boolean;
@@ -29,6 +33,8 @@ export function accessForRoles(roles: string[], config: BotConfig): Access {
   const isTicketStaff = intersect(roles, config.roles.ticketAccessRoleIds);
   const canEdit = isAdmin || isCeo;
   const canUseTickets = canEdit || isModerator || isTicketStaff;
+  const canModerate = canEdit || isModerator;
+  const canBan = canEdit;
   const label: Access["label"] = isCeo
     ? "CEO"
     : isAdmin
@@ -42,6 +48,8 @@ export function accessForRoles(roles: string[], config: BotConfig): Access {
     canEdit,
     canViewStats: canEdit,
     canUseTickets,
+    canModerate,
+    canBan,
     isAdmin,
     isCeo,
     isModerator,

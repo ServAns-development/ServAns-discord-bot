@@ -32,6 +32,12 @@ import {
 import { getStore, newTicketId, storeKindLabel } from "../shared/store";
 import { mongoDbName } from "../shared/mongo";
 import { computeStats, formatDuration } from "../shared/stats";
+import {
+  handleModerationCommand,
+  moderationCommands,
+  restoreChannelMutes,
+  restoreTempbans,
+} from "./moderation";
 import type { BotConfig, TicketCategory } from "../shared/types";
 
 function rolesOf(interaction: Interaction): string[] {
@@ -478,6 +484,10 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
   const config = await readConfig();
   const access = accessForRoles(rolesOf(interaction), config);
 
+  if (await handleModerationCommand(interaction, access)) {
+    return;
+  }
+
   if (interaction.commandName === "panel") {
     if (!access.canEdit) {
       await ephemeralNotice(interaction, "No permission", "Only administrators and CEOs can publish the panel.", "#ed4245");
@@ -567,6 +577,20 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
       "`/ticket` — show details for the ticket in this thread",
       "`/tickets` — link to the web dashboard",
       "`/stats` — ticket statistics (CEO / admin)",
+      "",
+      "**Moderation**",
+      "`/timeout` — time out a member (moderator+)",
+      "`/purge` — delete recent channel messages (CEO / admin)",
+      "`/chatmute` — mute this channel for everyone (moderator+)",
+      "`/warn` / `/warnings` — save and view warnings (moderator+)",
+      "`/clearwarnings` — clear a member's warnings (CEO / admin)",
+      "`/kick` — kick a member (CEO / admin)",
+      "`/softban` — ban and immediately unban to clear messages (CEO / admin)",
+      "`/ban` — ban a member (CEO / admin)",
+      "`/tempban` — ban a member for a set time (CEO / admin)",
+      "`/unban` — remove a ban (CEO / admin)",
+      "`/slowmode` — set a channel's slowmode (moderator+)",
+      "`/nickname` — change or reset a nickname (moderator+)",
       "",
       "**Utility**",
       "`/ping` — latency and uptime",
@@ -852,6 +876,7 @@ async function main(): Promise<void> {
           .setMaxValue(1000),
       ),
     new SlashCommandBuilder().setName("coinflip").setDescription("Flip a coin"),
+    ...moderationCommands(),
   ].map((command) => command.toJSON());
 
   client.once(Events.ClientReady, async (readyClient) => {
@@ -868,6 +893,16 @@ async function main(): Promise<void> {
       console.log(`[bot] Registered slash commands in guild ${config.guildId}`);
     } catch (error) {
       console.error("[bot] Could not register slash commands:", error);
+    }
+    try {
+      await restoreTempbans(readyClient, config.guildId);
+    } catch (error) {
+      console.error("[bot] Could not restore temporary bans:", error);
+    }
+    try {
+      await restoreChannelMutes(readyClient, config.guildId);
+    } catch (error) {
+      console.error("[bot] Could not restore channel mutes:", error);
     }
   });
 

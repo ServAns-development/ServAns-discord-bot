@@ -38,6 +38,34 @@ function actionTone(action: string): string {
   if (action === "panel.publish" || action === "panel.send") {
     return "border-accent/25 bg-accent/10 text-accent";
   }
+  if (
+    action === "moderation.ban" ||
+    action === "moderation.tempban" ||
+    action === "moderation.softban" ||
+    action === "moderation.kick"
+  ) {
+    return "border-red-400/20 bg-red-400/10 text-red-300";
+  }
+  if (
+    action === "moderation.timeout" ||
+    action === "moderation.chatmute" ||
+    action === "moderation.warn"
+  ) {
+    return "border-amber-400/20 bg-amber-400/10 text-amber-300";
+  }
+  if (
+    action === "moderation.unchatmute" ||
+    action === "moderation.unban" ||
+    action === "moderation.clearwarnings"
+  ) {
+    return "border-emerald-400/20 bg-emerald-400/10 text-emerald-300";
+  }
+  if (action === "moderation.purge" || action === "moderation.slowmode") {
+    return "border-sky-400/20 bg-sky-400/10 text-sky-300";
+  }
+  if (action === "moderation.nickname") {
+    return "border-violet-400/20 bg-violet-400/10 text-violet-300";
+  }
   return "border-white/10 bg-white/[0.04] text-ink-300";
 }
 
@@ -115,7 +143,7 @@ export default async function AuditPage({
         <PageHeader
           eyebrow={config.appName}
           title="Audit log"
-          description="A permanent record of staff actions on the dashboard: claims, transfers, escalations, close requests, configuration saves and outbound panel or changelog messages. Visible to administrators and CEOs only."
+          description="A permanent record of staff actions: ticket claims, transfers, escalations, close requests, configuration saves, outbound panel or changelog messages, and Discord moderation (timeouts, purges, chat mutes and bans). Visible to administrators and CEOs only."
         />
 
         <form

@@ -26,7 +26,8 @@ dashboard — no code changes, no restart.
 | Container editor | `/editor` for admins/CEOs: panel channel, container blocks, image uploads, welcome |
 | Config manager | `/config` for admins/CEOs: categories, tags, snippets, roles, channels and ticket behaviour |
 | Changelog | `/changelog` for admins/CEOs: post regular or premium changelog containers and ping the matching role |
-| Access | Live Discord role checks; admins/CEOs everything, moderators handle tickets, members see their own |
+| Moderation | `/timeout`, `/purge`, `/chatmute`, `/warn`, `/kick`, `/ban`, `/tempban`, `/unban`, `/slowmode` and more with role-based access and audit entries |
+| Access | Live Discord role checks; admins/CEOs everything, moderators handle tickets and moderation, members see their own |
 | Storage | MongoDB for configuration, tickets, messages, transcripts and uploaded images |
 
 ---
@@ -232,6 +233,30 @@ Slash commands (registered in `guildId`):
 | `/avatar [member]` | Everyone | Show a member avatar |
 | `/roll [sides]` | Everyone | Roll a die (2–1000 sides) |
 | `/coinflip` | Everyone | Flip a coin |
+| `/timeout <member> <duration> [reason]` | Moderator+ | Time out a member for up to 28 days |
+| `/purge <amount> [member] [reason]` | Admin/CEO | Delete up to 100 recent messages in the channel |
+| `/chatmute <duration> [reason]` | Moderator+ | Mute the current channel for everyone; `0` unmutes it |
+| `/warn <member> <reason>` | Moderator+ | Save a warning for a member |
+| `/warnings [member]` | Moderator+ | Show a member's saved warnings |
+| `/clearwarnings <member>` | Admin/CEO | Remove every saved warning from a member |
+| `/kick <member> [reason]` | Admin/CEO | Kick a member from the server |
+| `/softban <user> [reason] [delete_days]` | Admin/CEO | Ban then immediately unban a user to remove their messages |
+| `/ban <user> [reason] [delete_days]` | Admin/CEO | Ban a member and optionally delete up to 7 days of messages |
+| `/tempban <user> <duration> [reason] [delete_days]` | Admin/CEO | Ban a member and unban them automatically |
+| `/unban <user_id> [reason]` | Admin/CEO | Remove a ban |
+| `/slowmode <seconds> [channel] [reason]` | Moderator+ | Set or disable channel slowmode |
+| `/nickname <member> [nickname] [reason]` | Moderator+ | Change or reset a member's nickname |
+
+Durations accept `30s`, `10m`, `1h30m`, `2d` or `1w`. Timeouts use Discord's native timeout and are
+capped at 28 days; chat mutes and temporary bans can last up to 365 days. A chat mute denies
+**Send Messages** and reactions for `@everyone` in the current channel, then restores the previous
+`@everyone` overwrite when it expires. Use `/chatmute duration:0` to lift it early. Temporary bans
+store their expiry in the ban reason, and channel mutes are saved to MongoDB (or
+`data/channel-mutes.json` when MongoDB is off), so both re-schedule after a restart. Warnings are
+saved in the `warnings` MongoDB collection (or `data/warnings.json`) and are not cleared by kicks or
+bans. The bot needs **Moderate Members**, **Manage Messages**, **Manage Channels**, **Kick Members**,
+**Ban Members** and/or **Manage Nicknames** depending on the command, and its highest role must sit
+above the member it is acting on.
 
 ### Welcome container
 
@@ -252,7 +277,8 @@ from the stored conversation on view, so older tickets pick up newly added metad
 `/audit` is a site-wide trail of staff actions, visible to administrators and CEOs. It records who
 did what and when: ticket claims, claim releases, transfers, escalations, called-in helpers and
 their removal, awaiting-user toggles, tag changes, close requests and closes, configuration saves,
-container publishes/sends, and changelogs. Entries are written to the `audit_log` collection in
+container publishes/sends, changelogs, and moderation actions (timeouts, purges, chat mutes, bans and
+temporary bans). Entries are written to the `audit_log` collection in
 MongoDB (or the local JSON store), are filterable by action and free-text search, and are paginated
 25 per page. Ticket actions link straight to the conversation. Audit writes never block the action
 they describe — a logging failure is reported to the server console only.
@@ -410,6 +436,7 @@ If dependencies are not installed automatically, set **Node Packages** to
 
 ```
 bot/index.ts              Discord gateway, dropdown, buttons, welcome, chat mirroring
+bot/moderation.ts         Slash commands, durations, temporary bans and chat mutes
 shared/types.ts           Config, ticket, message and stats types
 shared/config.ts          MongoDB configuration read/write (config.json seed fallback)
 shared/mongo.ts           Shared MongoClient

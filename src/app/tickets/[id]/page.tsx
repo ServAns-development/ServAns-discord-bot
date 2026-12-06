@@ -164,9 +164,10 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
       staffRank(user.roles, config) > storedStaffRank(ticket.claimedByRank));
   const canPost = owner || canStaffAct;
   const canClose = (owner && config.tickets.allowUserClose) || canStaffAct;
-  // Only the person who opened the ticket and the staff member who claimed it
-  // are members of the private Discord thread.
-  const canUseThread = owner || ticket.claimedBy === user.id;
+  // The opener, the claimer and anyone pulled in with "Call for help" are
+  // members of the private Discord thread.
+  const canUseThread =
+    owner || ticket.claimedBy === user.id || calledUserIds.includes(user.id);
   const threadUrl =
     ticket.status === "open" && config.guildId && canUseThread
       ? `https://discord.com/channels/${config.guildId}/${ticket.channelId}`

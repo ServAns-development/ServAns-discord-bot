@@ -7,6 +7,14 @@ import { getMongoDb } from "./mongo";
 export type TicketFilter = {
   status?: TicketStatus;
   hasTranscript?: boolean;
+  /** Discord user id of the member who opened the ticket. */
+  openedBy?: string;
+  /** Discord user id of the staff member currently claiming the ticket. */
+  claimedBy?: string;
+  /** Premade tag id attached to the ticket. */
+  tag?: string;
+  /** Free-text match against the ticket id/number, users, claimer and category. */
+  query?: string;
 };
 
 export type TicketPageOptions = TicketFilter & {
@@ -78,6 +86,26 @@ export function newTicketId(): string {
 function matchesFilter(ticket: TicketRecord, filter: TicketFilter): boolean {
   if (filter.status && ticket.status !== filter.status) return false;
   if (filter.hasTranscript && !ticket.hasTranscript) return false;
+  if (filter.openedBy && ticket.userId !== filter.openedBy) return false;
+  if (filter.claimedBy && ticket.claimedBy !== filter.claimedBy) return false;
+  if (filter.tag && !(ticket.tags ?? []).includes(filter.tag)) return false;
+  if (filter.query) {
+    const needle = filter.query.toLowerCase();
+    const haystack = [
+      ticket.id,
+      String(ticket.number),
+      String(ticket.number).padStart(4, "0"),
+      `#${String(ticket.number).padStart(4, "0")}`,
+      ticket.username,
+      ticket.userId,
+      ticket.claimedBy ?? "",
+      ticket.claimedByName ?? "",
+      ticket.categoryLabel,
+    ]
+      .join(" ")
+      .toLowerCase();
+    if (!haystack.includes(needle)) return false;
+  }
   return true;
 }
 
@@ -428,11 +456,35 @@ class MongoStore implements TicketStore {
       .toArray()) as TicketRecord[];
   }
 
-  private filterQuery({ status, hasTranscript }: TicketFilter): Record<string, unknown> {
-    const query: Record<string, unknown> = {};
-    if (status) query.status = status;
-    if (hasTranscript) query.hasTranscript = true;
-    return query;
+  private filterQuery({
+    status,
+    hasTranscript,
+    openedBy,
+    claimedBy,
+    tag,
+    query,
+  }: TicketFilter): Record<string, unknown> {
+    const conditions: Record<string, unknown>[] = [];
+    if (status) conditions.push({ status });
+    if (hasTranscript) conditions.push({ hasTranscript: true });
+    if (openedBy) conditions.push({ userId: openedBy });
+    if (claimedBy) conditions.push({ claimedBy });
+    if (tag) conditions.push({ tags: tag });
+    if (query) {
+      const match = new RegExp(escapeRegex(query), "i");
+      const or: Record<string, unknown>[] = [
+        { id: match },
+        { username: match },
+        { userId: match },
+        { claimedBy: match },
+        { claimedByName: match },
+        { categoryLabel: match },
+      ];
+      const number = Number.parseInt(query.replace(/^#/, ""), 10);
+      if (Number.isFinite(number)) or.push({ number });
+      conditions.push({ $or: or });
+    }
+    return conditions.length > 0 ? { $and: conditions } : {};
   }
 
   async countTickets(filter: TicketFilter = {}): Promise<number> {

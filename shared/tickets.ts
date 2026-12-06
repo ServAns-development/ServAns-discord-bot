@@ -16,15 +16,21 @@ import {
   getChannelMessages,
   removeThreadMember,
   sendChannelMessage,
+  sendDirectMessage,
   sendTranscriptFile,
 } from "./discord";
 import {
   MESSAGE_FLAG_COMPONENTS_V2,
+  renderClaimComponents,
   renderCloseRequestComponents,
+  renderHelperAddedComponents,
+  renderHelperRemovedComponents,
   renderNewTicketComponents,
   renderPanelComponents,
+  renderTicketClosedDm,
   renderTicketComponents,
   renderTranscriptComponents,
+  renderUnclaimComponents,
 } from "./panel";
 import { buildTranscriptHtml } from "./transcript";
 import { recordAudit } from "./audit";
@@ -371,9 +377,9 @@ export async function postWebMessage(input: WebMessageInput): Promise<TicketMess
 
 /** Announces a new claim in the ticket thread without pinging anyone. */
 async function announceClaim(threadId: string, name: string): Promise<void> {
-  const safeName = name.replace(/([*_`~|\\])/g, "\\$1");
   await sendChannelMessage(threadId, {
-    content: `✅ **${safeName}** has claimed the ticket!`.slice(0, 2000),
+    flags: MESSAGE_FLAG_COMPONENTS_V2,
+    components: renderClaimComponents(name),
     allowed_mentions: { parse: [] },
   }).catch((error) => console.error("[tickets] Could not announce the claim:", error));
 }
@@ -480,9 +486,9 @@ export async function unclaimTicket(
       closeRequest: null,
     };
   await removeMemberFromThread(ticket.channelId, previousClaimer);
-  const safeName = actor.name.replace(/([*_`~|\\])/g, "\\$1");
   await sendChannelMessage(ticket.channelId, {
-    content: `🔓 **${safeName}** released this ticket. It is unclaimed again.`.slice(0, 2000),
+    flags: MESSAGE_FLAG_COMPONENTS_V2,
+    components: renderUnclaimComponents(actor.name),
     allowed_mentions: { parse: [] },
   }).catch((error) => console.error("[tickets] Could not announce the unclaim:", error));
   await recordTicketEvent(
@@ -772,9 +778,9 @@ export async function callTicketMember(
     calledUserIds,
   };
   await addMemberToThread(ticket.channelId, target.id);
-  const safeName = actor.name.replace(/([*_`~|\\])/g, "\\$1");
   await sendChannelMessage(ticket.channelId, {
-    content: `🔔 **${safeName}** called <@${target.id}> in to help with this ticket.`.slice(0, 2000),
+    flags: MESSAGE_FLAG_COMPONENTS_V2,
+    components: renderHelperAddedComponents(actor.name, target.id),
     allowed_mentions: { parse: [], users: [target.id] },
   }).catch((error) => console.error("[tickets] Could not announce the call for help:", error));
   await recordTicketEvent(
@@ -828,12 +834,10 @@ export async function removeCalledTicketMember(
     calledUserIds,
   };
   await removeMemberFromThread(ticket.channelId, target.id);
-  const safeName = actor.name.replace(/([*_`~|\\])/g, "\\$1");
   const self = target.id === actor.id;
   await sendChannelMessage(ticket.channelId, {
-    content: self
-      ? `👋 **${safeName}** left the ticket.`
-      : `👋 **${safeName}** removed <@${target.id}> from the ticket.`.slice(0, 2000),
+    flags: MESSAGE_FLAG_COMPONENTS_V2,
+    components: renderHelperRemovedComponents(actor.name, target.id, self),
     allowed_mentions: { parse: [], users: self ? [] : [target.id] },
   }).catch((error) => console.error("[tickets] Could not announce the helper removal:", error));
   await recordTicketEvent(
@@ -1004,6 +1008,17 @@ export async function closeTicket(input: CloseTicketInput): Promise<TicketRecord
       transcriptComponents,
     ).catch((error) => console.error("[tickets] Could not upload the transcript:", error));
   }
+
+  // DM the opener after the transcript is saved so they keep a record even
+  // though the thread is about to disappear. Closed DMs are not an error.
+  await sendDirectMessage(ticket.userId, {
+    flags: MESSAGE_FLAG_COMPONENTS_V2,
+    components: renderTicketClosedDm(closing, {
+      closedByName: actor.name,
+      websiteUrl: ticketWebsiteUrl(ticket.id),
+    }),
+    allowed_mentions: { parse: [] },
+  }).catch((error) => console.warn("[tickets] Could not DM the ticket opener:", error));
 
   try {
     await deleteChannel(ticket.channelId, `Ticket closed by ${actor.name}`);

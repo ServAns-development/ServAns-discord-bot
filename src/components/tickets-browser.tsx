@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, Crown, Search, Tags, Ticket as TicketIcon } from "lucide-react";
+import { Check, ChevronDown, Crown, Hash, Search, Tags, Ticket as TicketIcon, UserCheck, UserRound } from "lucide-react";
 import type { TicketCategory, TicketRecord, TicketTag } from "@shared/types";
 import { ticketNumber, timeAgo } from "@/lib/format";
 import { StatusBadge } from "@/components/ui";
@@ -48,14 +48,35 @@ export function TicketsBrowser({
   const [tagFilters, setTagFilters] = useState<string[]>([]);
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [openedBy, setOpenedBy] = useState("");
+  const [claimedBy, setClaimedBy] = useState("");
+  const [ticketId, setTicketId] = useState("");
   const [page, setPage] = useState(1);
   const tagById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags]);
   const tagFilterKey = tagFilters.join("|");
+  const hasFilters =
+    status !== "all" ||
+    category !== "all" ||
+    tagFilters.length > 0 ||
+    query.trim().length > 0 ||
+    openedBy.trim().length > 0 ||
+    claimedBy.trim().length > 0 ||
+    ticketId.trim().length > 0;
 
   // Any filter change puts the list back on the first page.
   useEffect(() => {
     setPage(1);
-  }, [status, category, tagFilterKey, query]);
+  }, [status, category, tagFilterKey, query, openedBy, claimedBy, ticketId]);
+
+  function resetFilters() {
+    setStatus("all");
+    setCategory("all");
+    setTagFilters([]);
+    setQuery("");
+    setOpenedBy("");
+    setClaimedBy("");
+    setTicketId("");
+  }
 
   function toggleTag(id: string) {
     setTagFilters((previous) =>
@@ -81,6 +102,17 @@ export function TicketsBrowser({
       ) {
         return false;
       }
+      const opened = openedBy.trim();
+      if (opened && ticket.userId !== opened) return false;
+      const claimed = claimedBy.trim();
+      if (claimed && ticket.claimedBy !== claimed) return false;
+      const idNeedle = ticketId.trim().toLowerCase();
+      if (idNeedle) {
+        const number = ticketNumber(ticket.number).toLowerCase();
+        if (!ticket.id.toLowerCase().includes(idNeedle) && !number.includes(idNeedle)) {
+          return false;
+        }
+      }
       if (search) {
         const haystack = [
           ticketNumber(ticket.number),
@@ -104,7 +136,7 @@ export function TicketsBrowser({
       const bPremium = b.priority === "premium" ? 1 : 0;
       return bPremium - aPremium || b.createdAt - a.createdAt;
     });
-  }, [tickets, status, category, tagFilters, query, currentUserId, staff, tagById]);
+  }, [tickets, status, category, tagFilters, query, openedBy, claimedBy, ticketId, currentUserId, staff, tagById]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -225,6 +257,41 @@ export function TicketsBrowser({
             )}
           </div>
         </div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          <div className="relative">
+            <UserRound className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-500" />
+            <input
+              className="input pl-9 text-xs"
+              placeholder="Opened by user ID"
+              value={openedBy}
+              onChange={(event) => setOpenedBy(event.target.value)}
+              aria-label="Filter by opener user ID"
+              spellCheck={false}
+            />
+          </div>
+          <div className="relative">
+            <UserCheck className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-500" />
+            <input
+              className="input pl-9 text-xs"
+              placeholder="Claimed by user ID"
+              value={claimedBy}
+              onChange={(event) => setClaimedBy(event.target.value)}
+              aria-label="Filter by claimer user ID"
+              spellCheck={false}
+            />
+          </div>
+          <div className="relative">
+            <Hash className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-500" />
+            <input
+              className="input pl-9 text-xs"
+              placeholder="Ticket ID or number"
+              value={ticketId}
+              onChange={(event) => setTicketId(event.target.value)}
+              aria-label="Filter by ticket ID or number"
+              spellCheck={false}
+            />
+          </div>
+        </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <div className="segmented">
             {STATUSES.map((entry) => (
@@ -238,6 +305,15 @@ export function TicketsBrowser({
               </button>
             ))}
           </div>
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="btn-ghost h-7 px-2 text-[11px]"
+            >
+              Reset filters
+            </button>
+          )}
           <span className="ml-auto font-mono text-[10px] uppercase tracking-wider text-ink-500">
             {filtered.length} of {tickets.length} tickets
           </span>
@@ -276,15 +352,17 @@ export function TicketsBrowser({
                 <Link
                   key={ticket.id}
                   href={`/tickets/${ticket.id}`}
-                  className={`block px-4 py-3 transition-colors hover:bg-white/[0.025] ${
+                  className={`relative block px-4 py-3 transition-colors hover:bg-white/[0.025] ${
                     premium ? "bg-amber-400/[0.045] hover:bg-amber-400/[0.07]" : ""
                   }`}
                 >
-                  <div
-                    className={`grid gap-2 lg:grid-cols-[80px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_150px_120px] lg:items-center lg:gap-3 ${
-                      premium ? "border-l-2 border-amber-400/60 pl-3" : ""
-                    }`}
-                  >
+                  {premium && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 left-0 w-0.5 bg-amber-400/60"
+                    />
+                  )}
+                  <div className="grid gap-2 lg:grid-cols-[80px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_150px_120px] lg:items-center lg:gap-3">
                     <div className="flex items-center justify-between gap-2 lg:block">
                       <div className="flex items-center gap-2">
                         {unread[ticket.id] && (
@@ -304,7 +382,7 @@ export function TicketsBrowser({
                         )}
                         {premium && (
                           <span
-                            className="badge border-amber-400/25 bg-amber-400/10 text-amber-300"
+                            className="badge border-amber-400/25 bg-amber-400/10 text-amber-300 lg:hidden"
                             title="Premium priority support"
                           >
                             <Crown className="h-2.5 w-2.5" />
@@ -323,7 +401,18 @@ export function TicketsBrowser({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent/70" />
-                        <span className="truncate text-sm text-white">{ticket.categoryLabel}</span>
+                        <span className="min-w-0 truncate text-sm text-white">
+                          {ticket.categoryLabel}
+                        </span>
+                        {premium && (
+                          <span
+                            className="badge hidden shrink-0 whitespace-nowrap border-amber-400/25 bg-amber-400/10 text-amber-300 lg:inline-flex"
+                            title="Premium priority support"
+                          >
+                            <Crown className="h-2.5 w-2.5" />
+                            Premium
+                          </span>
+                        )}
                       </div>
                       {ticketTags.length > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">

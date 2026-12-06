@@ -1007,14 +1007,22 @@ async function main(): Promise<void> {
       if (!ticket) {
         return;
       }
-      if (message.author.id !== ticket.userId) {
-        // Staff reply from the dashboard. Remove anything they type in the
-        // thread so the ticket stays a single, website-driven conversation.
+      const isOpener = message.author.id === ticket.userId;
+      // The opener, the claimer and anyone pulled in with "Call for help" are
+      // members of the private thread and may chat here. Their messages are
+      // mirrored to the dashboard like normal staff replies.
+      const isParticipant =
+        isOpener ||
+        message.author.id === ticket.claimedBy ||
+        (ticket.calledUserIds ?? []).includes(message.author.id);
+      if (!isParticipant) {
+        // Anyone else who somehow has access to the thread is asked to use the
+        // dashboard instead so the conversation stays in one place.
         await message.delete().catch((error) => {
-          console.error("[bot] Could not delete a staff ticket message:", error);
+          console.error("[bot] Could not delete a non-participant ticket message:", error);
         });
         const notice =
-          "Please reply to tickets from the dashboard website. Staff messages in ticket threads are not accepted.";
+          "Please reply to tickets from the dashboard website. Only the ticket opener, claimer and called-in helpers can chat in the thread.";
         const dm = await message.author.send(notice).catch(() => null);
         if (!dm) {
           const sent = await message.channel

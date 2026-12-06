@@ -158,6 +158,28 @@ export async function sendChannelMessage(
   return discordRequest(`/channels/${channelId}/messages`, { method: "POST", body: payload });
 }
 
+/** Opens (or reuses) the bot's direct-message channel with a user. */
+export async function createDirectMessageChannel(userId: string): Promise<string> {
+  const channel = await discordRequest<{ id: string }>("/users/@me/channels", {
+    method: "POST",
+    body: { recipient_id: userId },
+    timeoutMs: 15_000,
+  });
+  return channel.id;
+}
+
+/**
+ * Sends a message to a user's DMs. Throws if the user has DMs disabled or has
+ * blocked the bot, so callers should treat failures as non-fatal.
+ */
+export async function sendDirectMessage(
+  userId: string,
+  payload: Record<string, unknown>,
+): Promise<{ id: string; channel_id: string }> {
+  const channelId = await createDirectMessageChannel(userId);
+  return sendChannelMessage(channelId, payload);
+}
+
 export async function editChannelMessage(
   channelId: string,
   messageId: string,

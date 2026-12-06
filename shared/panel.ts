@@ -523,3 +523,110 @@ export function renderNotice(
     },
   ];
 }
+
+/** Escapes Discord markdown so member names cannot break a container's formatting. */
+function escapeName(value: string): string {
+  return value.replace(/([*_`~|\\])/g, "\\$1");
+}
+
+/** Container posted in the ticket thread when a staff member claims it. */
+export function renderClaimComponents(actorName: string): Record<string, unknown>[] {
+  return [
+    {
+      type: COMPONENT.CONTAINER,
+      accent_color: hexToInt("#3ba55d"),
+      components: [
+        textDisplay("### ✅ Ticket claimed"),
+        textDisplay(`**${escapeName(actorName)}** is now handling this ticket.`),
+      ],
+    },
+  ];
+}
+
+/** Container posted in the ticket thread when a claim is released. */
+export function renderUnclaimComponents(actorName: string): Record<string, unknown>[] {
+  return [
+    {
+      type: COMPONENT.CONTAINER,
+      accent_color: hexToInt("#faa61a"),
+      components: [
+        textDisplay("### 🔓 Claim released"),
+        textDisplay(
+          `**${escapeName(actorName)}** released this ticket. It is unclaimed again.`,
+        ),
+      ],
+    },
+  ];
+}
+
+/** Container posted when a staff member calls a helper into the ticket. */
+export function renderHelperAddedComponents(
+  actorName: string,
+  targetId: string,
+): Record<string, unknown>[] {
+  return [
+    {
+      type: COMPONENT.CONTAINER,
+      accent_color: hexToInt("#3291ff"),
+      components: [
+        textDisplay("### 🔔 Helper called in"),
+        textDisplay(
+          `**${escapeName(actorName)}** called <@${targetId}> in to help with this ticket.`,
+        ),
+      ],
+    },
+  ];
+}
+
+/** Container posted when a helper is removed from the ticket or leaves it. */
+export function renderHelperRemovedComponents(
+  actorName: string,
+  targetId: string,
+  self: boolean,
+): Record<string, unknown>[] {
+  return [
+    {
+      type: COMPONENT.CONTAINER,
+      accent_color: hexToInt("#747f8d"),
+      components: [
+        textDisplay(self ? "### 👋 Helper left" : "### 👋 Helper removed"),
+        textDisplay(
+          self
+            ? `**${escapeName(actorName)}** left the ticket.`
+            : `**${escapeName(actorName)}** removed <@${targetId}> from the ticket.`,
+        ),
+      ],
+    },
+  ];
+}
+
+/** Container DMed to the ticket opener when their ticket is closed. */
+export function renderTicketClosedDm(
+  ticket: Pick<TicketRecord, "number" | "categoryLabel" | "closeReason">,
+  options: { closedByName: string; websiteUrl?: string | null },
+): Record<string, unknown>[] {
+  const number = String(ticket.number).padStart(4, "0");
+  const lines = [
+    `Your ticket **#${number} · ${escapeName(ticket.categoryLabel)}** was closed by **${escapeName(
+      options.closedByName,
+    )}**.`,
+  ];
+  if (ticket.closeReason) {
+    lines.push(`**Reason** ${ticket.closeReason}`);
+  }
+  if (options.websiteUrl) {
+    lines.push(
+      `You can read the conversation any time in the [dashboard](${options.websiteUrl}).`,
+    );
+  }
+  return [
+    {
+      type: COMPONENT.CONTAINER,
+      accent_color: hexToInt("#3ba55d"),
+      components: [
+        textDisplay("### 🎫 Ticket closed"),
+        textDisplay(lines.join("\n\n")),
+      ],
+    },
+  ];
+}

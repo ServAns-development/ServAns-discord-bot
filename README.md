@@ -214,6 +214,7 @@ a member with one of those roles are tagged **premium priority** when they are c
   accepts multiple tags at once (a ticket matches any selected tag).
 - **Canned responses** are saved replies managed in the config manager. Staff open **Canned
   responses** in the ticket composer and insert one into the message box, then edit before sending.
+  The same entries power the public `/faq` command, so keep anything staff-only out of them.
 - `maxOpenPerUser` limits how many open tickets one user can have.
 - `allowUserClose` lets the ticket opener close their own ticket from the website.
 
@@ -226,6 +227,7 @@ Slash commands (registered in `guildId`):
 | `/close` | Ticket staff (or opener if allowed) | Close the current ticket |
 | `/ticket` | Ticket staff | Show status, claimer, tags and link for the current ticket |
 | `/tickets` | Everyone | Link to the web ticket dashboard |
+| `/faq [topic]` | Everyone | Read an FAQ entry made from the configured snippets |
 | `/help` | Everyone | List every command |
 | `/ping` | Everyone | Gateway latency and bot uptime |
 | `/userinfo [member]` | Everyone | Account, join date, top role and roles |

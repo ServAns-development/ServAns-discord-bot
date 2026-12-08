@@ -7,6 +7,7 @@ import {
   REST,
   Routes,
   SlashCommandBuilder,
+  type AutocompleteInteraction,
   type ChatInputCommandInteraction,
   type GuildMember,
   type Interaction,
@@ -474,11 +475,36 @@ async function handleCloseRequestDecision(
   }
 }
 
+async function handleFaqAutocomplete(interaction: AutocompleteInteraction): Promise<void> {
+  if (interaction.commandName !== "faq") {
+    await interaction.respond([]);
+    return;
+  }
+  const config = await readConfig();
+  const focused = interaction.options.getFocused(true);
+  const query = String(focused.value ?? "")
+    .toLowerCase()
+    .trim();
+  const choices = config.tickets.snippets
+    .filter(
+      (snippet) =>
+        !query ||
+        snippet.label.toLowerCase().includes(query) ||
+        snippet.id.toLowerCase().includes(query) ||
+        snippet.content.toLowerCase().includes(query),
+    )
+    .slice(0, 25)
+    .map((snippet) => ({ name: snippet.label.slice(0, 100), value: snippet.id }));
+  await interaction.respond(choices);
+}
+
 async function handleCommand(interaction: ChatInputCommandInteraction): Promise<void> {
   if (!interaction.deferred && !interaction.replied) {
-    // /stats is public; everything else replies ephemerally.
+    // /stats and /faq are public; everything else replies ephemerally.
     await interaction.deferReply(
-      interaction.commandName === "stats" ? {} : { flags: MessageFlags.Ephemeral },
+      interaction.commandName === "stats" || interaction.commandName === "faq"
+        ? {}
+        : { flags: MessageFlags.Ephemeral },
     );
   }
   const config = await readConfig();
@@ -569,6 +595,66 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
     return;
   }
 
+  if (interaction.commandName === "faq") {
+    const snippets = config.tickets.snippets;
+    if (snippets.length === 0) {
+      await interaction.editReply({
+        flags: MessageFlags.IsComponentsV2,
+        components: infoContainer(
+          "FAQ",
+          "No FAQ entries have been configured yet. An administrator can add them as snippets in the dashboard.",
+        ),
+        allowedMentions: { parse: [] },
+      });
+      return;
+    }
+
+    const topic = interaction.options.getString("topic");
+    if (!topic) {
+      await interaction.editReply({
+        flags: MessageFlags.IsComponentsV2,
+        components: infoContainer(
+          "FAQ",
+          [
+            "Pick a topic with `/faq topic:` to read the full answer.",
+            "",
+            ...snippets.map((snippet) => `• **${snippet.label}**`),
+          ].join("\n"),
+        ),
+        allowedMentions: { parse: [] },
+      });
+      return;
+    }
+
+    const wanted = topic.toLowerCase().trim();
+    const snippet =
+      snippets.find((entry) => entry.id === topic) ??
+      snippets.find((entry) => entry.label.toLowerCase() === wanted) ??
+      snippets.find((entry) => entry.id.toLowerCase() === wanted);
+
+    if (!snippet) {
+      await interaction.editReply({
+        flags: MessageFlags.IsComponentsV2,
+        components: infoContainer(
+          "FAQ topic not found",
+          `There is no FAQ entry for that topic. Available topics:\n\n${snippets
+            .map((entry) => `• **${entry.label}**`)
+            .join("\n")}`,
+          0xed4245,
+        ),
+        allowedMentions: { parse: [] },
+      });
+      return;
+    }
+
+    await interaction.editReply({
+      flags: MessageFlags.IsComponentsV2,
+      components: infoContainer(snippet.label, snippet.content || "This entry has no content yet."),
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+
   if (interaction.commandName === "help") {
     const lines = [
       "**Tickets**",
@@ -593,6 +679,7 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
       "`/nickname` — change or reset a nickname (moderator+)",
       "",
       "**Utility**",
+      "`/faq` — read a frequently asked question",
       "`/ping` — latency and uptime",
       "`/userinfo` — member details",
       "`/serverinfo` — server details",
@@ -848,6 +935,15 @@ async function main(): Promise<void> {
       .setDescription("Get the link to the ticket dashboard"),
     new SlashCommandBuilder().setName("help").setDescription("List all ServAns commands"),
     new SlashCommandBuilder()
+      .setName("faq")
+      .setDescription("Read a frequently asked question")
+      .addStringOption((option) =>
+        option
+          .setName("topic")
+          .setDescription("FAQ topic (leave empty to list all topics)")
+          .setAutocomplete(true),
+      ),
+    new SlashCommandBuilder()
       .setName("ping")
       .setDescription("Check the bot latency and uptime"),
     new SlashCommandBuilder()
@@ -908,6 +1004,10 @@ async function main(): Promise<void> {
 
   client.on(Events.InteractionCreate, async (interaction) => {
     try {
+      if (interaction.isAutocomplete()) {
+        await handleFaqAutocomplete(interaction);
+        return;
+      }
       if (interaction.isChatInputCommand()) {
         await handleCommand(interaction);
         return;

@@ -53,6 +53,23 @@
       { "id": "billing", "label": "Billing", "color": "#23a55a" },
       { "id": "feature-request", "label": "Feature request", "color": "#3291ff" },
       { "id": "follow-up", "label": "Follow up", "color": "#949ba4" }
+    ],
+    "snippets": [
+      {
+        "id": "open-a-ticket",
+        "label": "How do I open a ticket?",
+        "content": "Head to the support panel and pick the category that fits your question best. A private thread is opened for you, and you can follow the conversation here or on the website."
+      },
+      {
+        "id": "response-time",
+        "label": "How long does support take?",
+        "content": "We answer tickets as quickly as we can, usually in the order they arrive. Tickets from premium members are prioritised, so please avoid opening duplicate tickets."
+      },
+      {
+        "id": "report-a-bug",
+        "label": "How do I report a bug?",
+        "content": "Open a ticket in the **Report a bug** category. Tell us what happened, what you expected, and how we can reproduce it. Screenshots, logs and plugin versions help a lot."
+      }
     ]
   },
   "panel": {
